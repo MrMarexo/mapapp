@@ -5,10 +5,8 @@ import { useEffect, useState } from "react";
 
 import mapboxgl, { Marker, LngLat, type Map } from "mapbox-gl";
 import { Modal } from "../components/Modal";
-import { NoteIcon } from "../components/icons/NoteIcon";
-import { LandscapeIcon } from "../components/icons/LandscapeIcon";
+import { FileTextIcon, ScanSearchIcon, BriefcaseIcon } from "lucide-react";
 import { Button } from "../components/Button";
-import { BackpackIcon } from "../components/icons/BackpackIcon";
 import { HINTS, MARKERS } from "../../data";
 
 export const MapComponent = () => {
@@ -127,13 +125,13 @@ export const MapComponent = () => {
           <div className="flex flex-row justify-between gap-3 max-w-2xl mx-auto">
             <Button onClick={() => setIsOpenModal(true)}>
               <div className="flex flex-row gap-1 fill-map-white">
-                <NoteIcon />
+                <FileTextIcon />
                 <span className="hidden sm:inline">Mission</span>
               </div>
             </Button>
             <Button>
               <div className="flex flex-row gap-1 fill-map-white">
-                <BackpackIcon />
+                <BriefcaseIcon />
                 <span className="hidden sm:inline">Backpack</span>
               </div>
             </Button>
@@ -145,20 +143,11 @@ export const MapComponent = () => {
                     : "fill-map-white"
                 }`}
               >
-                <LandscapeIcon />
+                <ScanSearchIcon />
                 <span className="hidden sm:inline">
                   Search {isSearchOn ? "on" : "off"}
                 </span>
               </div>
-            </Button>
-            <Button
-              onClick={() => {
-                if (map) {
-                  console.log("ZOOOM", map.getZoom());
-                }
-              }}
-            >
-              <span className="hidden sm:inline">Get zoom</span>
             </Button>
           </div>
         </div>
