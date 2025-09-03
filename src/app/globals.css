@@ -10,6 +10,20 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+
+  --color-map-white: #f2e5d5;
+  --color-map-green-100: #68a69b;
+  --color-map-green-200: #2d7373;
+  --color-map-green-300: #012326;
+  --color-map-blue: #031626;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
 }
 
 @media (prefers-color-scheme: dark) {
