@@ -3,25 +3,39 @@
 import { useEffect, useState, useCallback, useMemo } from "react";
 
 import mapboxgl, { Marker, LngLat, type Map } from "mapbox-gl";
-import { Modal } from "../components/Modal";
+import {
+  MissionModal,
+  ModalWrapper,
+  SearchResultModal,
+} from "../components/Modal";
 import {
   FileTextIcon,
   ScanSearchIcon,
   BriefcaseIcon,
   MapPinIcon,
+  LoaderIcon,
 } from "lucide-react";
 import { Button } from "../components/Button";
 import { HINTS } from "../../data";
 
 export const MapComponent = () => {
   const [map, setMap] = useState<Map | null>(null);
+  const [currentLocation, setCurrentLocation] = useState<LngLat | null>(null);
+  const [isSearching, setIsSearching] = useState(false);
+  const [searchPopup, setSearchPopup] = useState<{
+    show: boolean;
+    type: "success" | "failure" | null;
+    message: string;
+  }>({ show: false, type: null, message: "" });
 
-  const allowedDiff = 150;
+  const allowedDiff = 150; // 50 meters tolerance
 
-  const curTarget = useMemo(() => new LngLat(14.062658, 48.74179), []);
+  const curTarget = useMemo(
+    () => new LngLat(16.620570086508447, 49.20503503574543),
+    []
+  );
 
-  const [isOpenModal, setIsOpenModal] = useState(true);
-  const [isSearchOn, setIsSearchOn] = useState(false);
+  const [isOpenModal, setIsOpenModal] = useState(false);
 
   // Function to add current location marker
   const addCurrentLocationMarker = useCallback(
@@ -66,6 +80,7 @@ export const MapComponent = () => {
         (position) => {
           const { longitude, latitude } = position.coords;
           const location = new LngLat(longitude, latitude);
+          setCurrentLocation(location);
           console.log("Current location:", { longitude, latitude });
 
           // Add marker to map if map is loaded
@@ -82,18 +97,60 @@ export const MapComponent = () => {
     }
   }, [map, addCurrentLocationMarker]);
 
+  // Function to check position against target
+  const checkPosition = useCallback(async () => {
+    if (!currentLocation) {
+      setSearchPopup({
+        show: true,
+        type: "failure",
+        message: "No location available. Please get your location first.",
+      });
+      return;
+    }
+
+    setIsSearching(true);
+
+    // Simulate search delay for better UX
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+
+    const distance = currentLocation.distanceTo(curTarget);
+    console.log("Distance to target:", distance, "meters");
+    console.log("Target location:", curTarget);
+    console.log("Current location:", currentLocation);
+
+    setIsSearching(false);
+
+    if (distance <= allowedDiff) {
+      setSearchPopup({
+        show: true,
+        type: "success",
+        message: "SUCCESS! You found the target location!",
+      });
+      console.log("SUCCESS: Within", allowedDiff, "meters of target");
+    } else {
+      setSearchPopup({
+        show: true,
+        type: "failure",
+        message: `FAIL! You are ${Math.round(
+          distance
+        )}m away from the target. Need to be within ${allowedDiff}m.`,
+      });
+      console.log("FAIL: Too far from target");
+    }
+  }, [currentLocation, curTarget, allowedDiff]);
+
+  // Function to close popup
+  const closePopup = useCallback(() => {
+    setSearchPopup({ show: false, type: null, message: "" });
+  }, []);
+
   useEffect(() => {
     if (!map) {
       return;
     }
     const canvas = map.getCanvas();
-    if (isSearchOn) {
-      canvas.style.cursor = "crosshair";
-      return;
-    }
-
     canvas.style.cursor = "grab";
-  }, [isSearchOn, map]);
+  }, [map]);
 
   // Get current location when map loads
   useEffect(() => {
@@ -103,6 +160,15 @@ export const MapComponent = () => {
     }
   }, [map, getCurrentLocation]);
 
+  // Open mission modal after app finishes rendering
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setIsOpenModal(true);
+    }, 2000); // 2 seconds delay
+
+    return () => clearTimeout(timer);
+  }, []);
+
   useEffect(() => {
     mapboxgl.accessToken =
       "***REMOVED-MAPBOX-TOKEN***";
@@ -111,7 +177,7 @@ export const MapComponent = () => {
       style: "mapbox://styles/marexo/cllo728t3003o01qx2ej3cgd3", // style URL
       center: [16.62234832689191, 49.20801880401817], // starting position [lng, lat]
       zoom: 10, // starting zoom
-      minZoom: 9,
+      minZoom: 7,
     });
 
     // const element = document.createElement("img");
@@ -131,6 +197,24 @@ export const MapComponent = () => {
 
     mapInst.on("load", () => {
       mapInst.addControl(new mapboxgl.NavigationControl({}));
+
+      //   // Add target marker
+      //   const targetElement = document.createElement("div");
+      //   targetElement.className = "target-marker";
+      //   targetElement.style.width = "20px";
+      //   targetElement.style.height = "20px";
+      //   targetElement.style.borderRadius = "50%";
+      //   targetElement.style.backgroundColor = "#EF4444";
+      //   targetElement.style.border = "3px solid white";
+      //   targetElement.style.boxShadow = "0 0 0 2px #EF4444";
+      //   targetElement.style.cursor = "pointer";
+
+      //   new Marker({
+      //     element: targetElement,
+      //     anchor: "center",
+      //   })
+      //     .setLngLat([curTarget.lng, curTarget.lat])
+      //     .addTo(mapInst);
     });
 
     // mapInst.on("zoom", () => {
@@ -144,18 +228,7 @@ export const MapComponent = () => {
     // });
 
     mapInst.on("click", (e) => {
-      const canvas = mapInst.getCanvas();
-      if (canvas.style.cursor !== "crosshair") {
-        return;
-      }
-      canvas.style.cursor = "grab";
-      setIsSearchOn(false);
-      const distance = e.lngLat.distanceTo(curTarget);
-      console.log("Click lnglat: ", e.lngLat);
-      console.log("Distance from target: " + distance);
-      if (distance < allowedDiff) {
-        alert("Success");
-      }
+      console.log("Map clicked at:", e.lngLat);
     });
 
     setMap(mapInst);
@@ -163,9 +236,27 @@ export const MapComponent = () => {
 
   return (
     <div className="h-screen w-screen flex flex-col relative">
-      <Modal isOpen={isOpenModal} close={() => setIsOpenModal(false)}>
+      <MissionModal isOpen={isOpenModal} close={() => setIsOpenModal(false)}>
         {HINTS.brno.node}
-      </Modal>
+      </MissionModal>
+
+      {/* Search Result Popup */}
+      <SearchResultModal
+        isOpen={searchPopup.show}
+        type={searchPopup.type}
+        message={searchPopup.message}
+        onClose={closePopup}
+      />
+
+      {/* Loading Popup */}
+      <ModalWrapper isOpen={isSearching}>
+        <div className="fixed left-1/2 top-1/2 z-50 flex w-64 -translate-x-1/2 -translate-y-1/2 transform items-center space-x-3 rounded-lg border border-blue-500 bg-map-blue p-4">
+          <LoaderIcon className="w-6 h-6 text-blue-400 animate-spin flex-shrink-0" />
+          <p className="text-sm font-medium text-blue-200">
+            Searching the area...
+          </p>
+        </div>
+      </ModalWrapper>
 
       {/* Header */}
       <div className="flex-shrink-0 px-4 pt-6 pb-3">
@@ -194,24 +285,22 @@ export const MapComponent = () => {
               <span className="hidden sm:inline">Backpack</span>
             </div>
           </Button>
-          <Button onClick={() => setIsSearchOn((current) => !current)}>
-            <div
-              className={`flex flex-row gap-1 ${
-                isSearchOn
-                  ? "fill-map-green-100 text-map-green-100"
-                  : "fill-map-white"
-              }`}
-            >
-              <ScanSearchIcon />
+          <Button onClick={checkPosition} disabled={isSearching}>
+            <div className="flex flex-row gap-1 fill-map-white">
+              {isSearching ? (
+                <LoaderIcon className="w-4 h-4 animate-spin" />
+              ) : (
+                <ScanSearchIcon />
+              )}
               <span className="hidden sm:inline">
-                Search {isSearchOn ? "on" : "off"}
+                {isSearching ? "Searching..." : "Search Area"}
               </span>
             </div>
           </Button>
           <Button onClick={getCurrentLocation}>
             <div className="flex flex-row gap-1 fill-map-white">
               <MapPinIcon />
-              <span className="hidden sm:inline">Location</span>
+              <span className="hidden sm:inline">Update Location</span>
             </div>
           </Button>
         </div>
