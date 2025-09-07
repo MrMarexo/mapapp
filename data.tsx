@@ -40,6 +40,44 @@ export const HINTS: Record<"brno", { node: ReactNode; id: 1 }> = {
           Greatest fortune awaits you there.
           <br />
         </i>
+        <i>
+          Amidst Moravian hills it lies,
+          <br />
+          History&apos;s echo, modern guise.
+          <br />
+          Second in Czechia&apos;s embrace,
+          <br />
+          A city of charm, where ages trace.
+          <br />
+          <br />
+          There on a hill, towering old,
+          <br />
+          Stories in its walls enfold.
+          <br />
+          Secrets whispered in the air,
+          <br />
+          Greatest fortune awaits you there.
+          <br />
+        </i>
+        <i>
+          Amidst Moravian hills it lies,
+          <br />
+          History&apos;s echo, modern guise.
+          <br />
+          Second in Czechia&apos;s embrace,
+          <br />
+          A city of charm, where ages trace.
+          <br />
+          <br />
+          There on a hill, towering old,
+          <br />
+          Stories in its walls enfold.
+          <br />
+          Secrets whispered in the air,
+          <br />
+          Greatest fortune awaits you there.
+          <br />
+        </i>
         <br />
         You decide to find this place.
         <br />

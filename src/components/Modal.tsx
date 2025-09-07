@@ -40,9 +40,9 @@ export const MissionModal = ({ children, isOpen, close }: ModalProps) => {
   return (
     <ModalWrapper isOpen={isOpen}>
       <div
-        className={`fixed left-1/2 top-1/2 z-50 flex h-full sm:h-auto w-full sm:w-96 -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-4 rounded sm:border sm:border-map-white bg-map-blue px-6 py-8`}
+        className={`fixed left-1/2 top-1/2 z-50 flex h-full sm:h-auto sm:max-h-[70vh] w-full sm:w-[400px] xl:w-[600px] -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-4 rounded sm:border sm:border-map-white bg-map-blue px-6 py-8`}
       >
-        {children}
+        <div className="flex-1 overflow-y-auto w-full">{children}</div>
         <Button onClick={close}>Close x</Button>
       </div>
     </ModalWrapper>
