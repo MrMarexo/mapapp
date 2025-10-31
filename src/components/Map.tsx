@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 
 import mapboxgl, { Marker, LngLat, type Map } from "mapbox-gl";
 import {
@@ -16,7 +16,7 @@ import {
   LoaderIcon,
 } from "lucide-react";
 import { Button } from "../components/Button";
-import { HINTS } from "../../data";
+import { useMissionData } from "../hooks/useMissionData";
 
 export const MapComponent = () => {
   const [map, setMap] = useState<Map | null>(null);
@@ -28,14 +28,24 @@ export const MapComponent = () => {
     message: string;
   }>({ show: false, type: null, message: "" });
 
-  const allowedDiff = 150; // 50 meters tolerance
+  // Fetch mission data from API
+  const {
+    data: missionData,
+    loading: missionLoading,
+    error: missionError,
+  } = useMissionData();
+  const [currentMissionIndex, setCurrentMissionIndex] = useState(0);
 
-  const curTarget = useMemo(
-    () => new LngLat(16.620570086508447, 49.20503503574543),
-    []
-  );
+  const allowedDiff = missionData?.allowedDiffMeters ?? 150;
+
+  const curTarget = useMemo(() => {
+    const m = missionData?.missions?.[currentMissionIndex];
+    if (m) return new LngLat(m.lng, m.lat);
+    return new LngLat(16.620570086508447, 49.20503503574543);
+  }, [missionData, currentMissionIndex]);
 
   const [isOpenModal, setIsOpenModal] = useState(false);
+  const [pendingMissionAdvance, setPendingMissionAdvance] = useState(false);
 
   // Function to add current location marker
   const addCurrentLocationMarker = useCallback(
@@ -99,11 +109,47 @@ export const MapComponent = () => {
 
   // Function to check position against target
   const checkPosition = useCallback(async () => {
-    if (!currentLocation) {
+    let loc = currentLocation;
+    if (!loc && "geolocation" in navigator) {
+      // try to get a fresh location quickly if we don't have one yet
+      setIsSearching(true);
+      const fresh = await new Promise<LngLat | null>((resolve) => {
+        let settled = false;
+        const to = setTimeout(() => {
+          if (!settled) {
+            settled = true;
+            resolve(null);
+          }
+        }, 3000);
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(to);
+            resolve(new LngLat(pos.coords.longitude, pos.coords.latitude));
+          },
+          () => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(to);
+            resolve(null);
+          },
+          { enableHighAccuracy: true, maximumAge: 0, timeout: 3000 }
+        );
+      });
+      if (fresh) {
+        setCurrentLocation(fresh);
+        if (map) addCurrentLocationMarker(fresh);
+        loc = fresh;
+      }
+      setIsSearching(false);
+    }
+
+    if (!loc) {
       setSearchPopup({
         show: true,
         type: "failure",
-        message: "No location available. Please get your location first.",
+        message: "No location available. Please enable location and try again.",
       });
       return;
     }
@@ -111,21 +157,28 @@ export const MapComponent = () => {
     setIsSearching(true);
 
     // Simulate search delay for better UX
-    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await new Promise((resolve) => setTimeout(resolve, 800));
 
-    const distance = currentLocation.distanceTo(curTarget);
+    const distance = loc.distanceTo(curTarget);
     console.log("Distance to target:", distance, "meters");
     console.log("Target location:", curTarget);
-    console.log("Current location:", currentLocation);
+    console.log("Current location:", loc);
 
     setIsSearching(false);
 
     if (distance <= allowedDiff) {
+      const isLast =
+        (missionData?.missions?.length ?? 0) - 1 === currentMissionIndex;
       setSearchPopup({
         show: true,
         type: "success",
-        message: "SUCCESS! You found the target location!",
+        message: isLast
+          ? "SUCCESS! You completed all missions."
+          : "SUCCESS! Mission complete. New objective received.",
       });
+      if (!isLast) {
+        setPendingMissionAdvance(true);
+      }
       console.log("SUCCESS: Within", allowedDiff, "meters of target");
     } else {
       setSearchPopup({
@@ -137,12 +190,27 @@ export const MapComponent = () => {
       });
       console.log("FAIL: Too far from target");
     }
-  }, [currentLocation, curTarget, allowedDiff]);
+  }, [
+    currentLocation,
+    curTarget,
+    allowedDiff,
+    currentMissionIndex,
+    missionData?.missions?.length,
+    map,
+    addCurrentLocationMarker,
+  ]);
 
   // Function to close popup
   const closePopup = useCallback(() => {
     setSearchPopup({ show: false, type: null, message: "" });
-  }, []);
+    // If we completed a mission, advance and open the next mission modal
+    if (pendingMissionAdvance) {
+      setPendingMissionAdvance(false);
+      const next = currentMissionIndex + 1;
+      setCurrentMissionIndex(next);
+      setIsOpenModal(true);
+    }
+  }, [pendingMissionAdvance, currentMissionIndex]);
 
   useEffect(() => {
     if (!map) {
@@ -155,7 +223,6 @@ export const MapComponent = () => {
   // Get current location when map loads
   useEffect(() => {
     if (map) {
-      console.log("RUNS");
       getCurrentLocation();
     }
   }, [map, getCurrentLocation]);
@@ -175,69 +242,117 @@ export const MapComponent = () => {
     const mapInst = new mapboxgl.Map({
       container: "mapbox", // container ID
       style: "mapbox://styles/marexo/cllo728t3003o01qx2ej3cgd3", // style URL
-      center: [16.62234832689191, 49.20801880401817], // starting position [lng, lat]
-      zoom: 10, // starting zoom
+      center: [16.62234832689191, 49.20801880401817], // default start center
+      zoom: 10, // default start zoom
       minZoom: 7,
     });
 
-    // const element = document.createElement("img");
-    // const callback = () => {
-    //   console.log("MARKER CLICKED");
-    // };
-
-    // element.className = "marker";
-    // element.src = "/gameAvatar.svg";
-    // element.style.width = "30px";
-    // element.style.height = "30px";
-    // element.style.cursor = "pointer";
-
-    // element.addEventListener("click", callback);
-
-    // let phantomMarker: Marker | null;
-
     mapInst.on("load", () => {
       mapInst.addControl(new mapboxgl.NavigationControl({}));
-
-      //   // Add target marker
-      //   const targetElement = document.createElement("div");
-      //   targetElement.className = "target-marker";
-      //   targetElement.style.width = "20px";
-      //   targetElement.style.height = "20px";
-      //   targetElement.style.borderRadius = "50%";
-      //   targetElement.style.backgroundColor = "#EF4444";
-      //   targetElement.style.border = "3px solid white";
-      //   targetElement.style.boxShadow = "0 0 0 2px #EF4444";
-      //   targetElement.style.cursor = "pointer";
-
-      //   new Marker({
-      //     element: targetElement,
-      //     anchor: "center",
-      //   })
-      //     .setLngLat([curTarget.lng, curTarget.lat])
-      //     .addTo(mapInst);
     });
-
-    // mapInst.on("zoom", () => {
-    //   if (mapInst.getZoom() > MARKERS.brno.initialZoom) {
-    //     phantomMarker = new Marker({ element })
-    //       .setLngLat([MARKERS.brno.lng, MARKERS.brno.lat])
-    //       .addTo(mapInst);
-    //   } else if (phantomMarker) {
-    //     phantomMarker.remove();
-    //   }
-    // });
 
     mapInst.on("click", (e) => {
       console.log("Map clicked at:", e.lngLat);
     });
 
     setMap(mapInst);
-  }, [curTarget]);
+  }, []);
+
+  // place/update current mission target marker (no camera changes)
+  const targetMarkerRef = useRef<Marker | null>(null);
+  useEffect(() => {
+    if (!map) return;
+    if (targetMarkerRef.current) {
+      targetMarkerRef.current.remove();
+      targetMarkerRef.current = null;
+    }
+    const mission = missionData?.missions?.[currentMissionIndex];
+    if (mission && mission.showTarget) {
+      const el = document.createElement("div");
+      el.style.width = "30px";
+      el.style.height = "30px";
+      el.style.position = "relative";
+      el.style.display = "flex";
+      el.style.alignItems = "center";
+      el.style.justifyContent = "center";
+
+      // Create crosshair using CSS
+      const horizontal = document.createElement("div");
+      horizontal.style.width = "24px";
+      horizontal.style.height = "3px";
+      horizontal.style.backgroundColor = "#EF4444";
+      horizontal.style.position = "absolute";
+      horizontal.style.boxShadow = "0 0 2px rgba(255,255,255,0.8)";
+
+      const vertical = document.createElement("div");
+      vertical.style.width = "3px";
+      vertical.style.height = "24px";
+      vertical.style.backgroundColor = "#EF4444";
+      vertical.style.position = "absolute";
+      vertical.style.boxShadow = "0 0 2px rgba(255,255,255,0.8)";
+
+      // Center circle
+      const circle = document.createElement("div");
+      circle.style.width = "8px";
+      circle.style.height = "8px";
+      circle.style.borderRadius = "50%";
+      circle.style.backgroundColor = "#EF4444";
+      circle.style.border = "2px solid white";
+      circle.style.position = "absolute";
+      circle.style.boxShadow = "0 0 2px rgba(255,255,255,0.8)";
+
+      el.appendChild(horizontal);
+      el.appendChild(vertical);
+      el.appendChild(circle);
+
+      const m = new Marker({ element: el, anchor: "center" })
+        .setLngLat([curTarget.lng, curTarget.lat])
+        .addTo(map);
+      targetMarkerRef.current = m;
+    }
+  }, [map, curTarget, currentMissionIndex, missionData?.missions]);
 
   return (
     <div className="h-screen w-screen flex flex-col relative">
       <MissionModal isOpen={isOpenModal} close={() => setIsOpenModal(false)}>
-        {HINTS.brno.node}
+        {missionLoading ? (
+          <div className="flex items-center justify-center p-4">
+            <LoaderIcon className="w-6 h-6 animate-spin text-blue-400" />
+            <span className="ml-2 text-blue-200">Loading mission...</span>
+          </div>
+        ) : missionError ? (
+          <div className="text-red-200 p-4">
+            <p>Error loading mission: {missionError}</p>
+          </div>
+        ) : missionData?.missions?.[currentMissionIndex] ? (
+          <div className="text-white">
+            <h2 className="text-xl font-semibold mb-3">
+              {missionData.missions[currentMissionIndex].name}
+            </h2>
+            <div
+              dangerouslySetInnerHTML={{
+                __html: missionData.missions[currentMissionIndex].content,
+              }}
+            />
+            {missionData.missions[currentMissionIndex].puzzleNote && (
+              <div className="mt-4 p-3 rounded border border-yellow-500 bg-yellow-900/20">
+                <div className="text-yellow-300 text-sm font-semibold mb-1">
+                  🔍 Puzzle Hint:
+                </div>
+                <div className="text-yellow-200 text-sm italic">
+                  {missionData.missions[currentMissionIndex].puzzleNote}
+                </div>
+              </div>
+            )}
+            <div className="mt-4 text-sm text-map-white/70">
+              Mission {currentMissionIndex + 1} of {missionData.missions.length}
+            </div>
+          </div>
+        ) : (
+          <div className="text-gray-300 p-4">
+            <p>No mission data available</p>
+          </div>
+        )}
       </MissionModal>
 
       {/* Search Result Popup */}
