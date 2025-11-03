@@ -1,5 +1,32 @@
 import { useState, useEffect } from "react";
 
+export type ItemType = "consumable" | "permanent";
+export type ItemUsage = "broadenSearch" | "showClue" | "enableChoice";
+
+export interface Item {
+  id: string;
+  name: string;
+  description: string;
+  type: ItemType;
+  icon?: string;
+  usage?: ItemUsage;
+  usageData?: {
+    clueText?: string;
+    searchRadiusBonus?: number;
+    enablesChoiceId?: string;
+  };
+}
+
+export interface Choice {
+  id: string;
+  text: string;
+  description?: string;
+  nextMissionKey?: string;
+  consequence?: string;
+  requiresItem?: string;
+  givesItem?: string;
+}
+
 export interface Mission {
   id: number;
   key: string;
@@ -8,13 +35,17 @@ export interface Mission {
   lat: number;
   initialZoom: number;
   content: string;
-  showTarget: boolean;
   puzzleNote?: string;
+  choices?: Choice[];
+  requiresChoice?: boolean;
+  givesItem?: string;
 }
 
 export interface MissionData {
   missions: Mission[];
   allowedDiffMeters: number;
+  items: Item[];
+  branches?: Record<string, Mission[]>;
 }
 
 export const useMissionData = () => {

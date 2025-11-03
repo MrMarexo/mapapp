@@ -7,7 +7,12 @@ import {
   MissionModal,
   ModalWrapper,
   SearchResultModal,
+  ChoiceModal,
+  ChoiceActionModal,
+  BackpackModal,
+  type Choice,
 } from "../components/Modal";
+import type { Item } from "../hooks/useMissionData";
 import {
   FileTextIcon,
   ScanSearchIcon,
@@ -37,8 +42,10 @@ export const MapComponent = () => {
     error: missionError,
   } = useMissionData();
   const [currentMissionIndex, setCurrentMissionIndex] = useState(0);
+  const [tempSearchRadiusBonus, setTempSearchRadiusBonus] = useState(0);
 
-  const allowedDiff = missionData?.allowedDiffMeters ?? 150;
+  const baseAllowedDiff = missionData?.allowedDiffMeters ?? 150;
+  const allowedDiff = baseAllowedDiff + tempSearchRadiusBonus;
 
   const curTarget = useMemo(() => {
     const m = missionData?.missions?.[currentMissionIndex];
@@ -50,6 +57,15 @@ export const MapComponent = () => {
   const [pendingMissionAdvance, setPendingMissionAdvance] = useState(false);
   const [showRadiusCircle, setShowRadiusCircle] = useState(true);
   const currentLocationMarkerRef = useRef<Marker | null>(null);
+  const [showChoiceModal, setShowChoiceModal] = useState(false);
+  const [pendingChoices, setPendingChoices] = useState<Choice[]>([]);
+  const [showChoiceActionModal, setShowChoiceActionModal] = useState(false);
+  const [choiceActionMessage, setChoiceActionMessage] = useState("");
+  const [playerItems, setPlayerItems] = useState<string[]>([]); // Array of item IDs
+  const [showBackpackModal, setShowBackpackModal] = useState(false);
+  // Track player's choice history (for analytics/future features)
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const [playerChoices, setPlayerChoices] = useState<string[]>([]);
 
   // Function to add current location marker
   const addCurrentLocationMarker = useCallback(
@@ -100,8 +116,15 @@ export const MapComponent = () => {
       const startTime = Date.now();
       const minLoadingTime = 800; // Minimum time to show loading animation in ms
 
+      // Set a timeout to prevent infinite loading
+      const timeoutId = setTimeout(() => {
+        setIsUpdatingLocation(false);
+        console.error("Geolocation request timed out");
+      }, 10000); // 10 second timeout
+
       navigator.geolocation.getCurrentPosition(
         (position) => {
+          clearTimeout(timeoutId);
           const { longitude, latitude } = position.coords;
           const location = new LngLat(longitude, latitude);
           setCurrentLocation(location);
@@ -120,6 +143,7 @@ export const MapComponent = () => {
           }, remainingTime);
         },
         (error) => {
+          clearTimeout(timeoutId);
           console.error("Error getting location:", error);
           // Ensure minimum loading time even on error
           const elapsedTime = Date.now() - startTime;
@@ -127,10 +151,16 @@ export const MapComponent = () => {
           setTimeout(() => {
             setIsUpdatingLocation(false);
           }, remainingTime);
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 10000, // 10 second timeout
+          maximumAge: 60000, // Accept cached position up to 1 minute old
         }
       );
     } else {
       console.error("Geolocation is not supported by this browser");
+      setIsUpdatingLocation(false);
     }
   }, [map, addCurrentLocationMarker]);
 
@@ -227,17 +257,209 @@ export const MapComponent = () => {
     addCurrentLocationMarker,
   ]);
 
+  // Helper function to generate action message from choice text
+  const generateChoiceActionMessage = useCallback((choice: Choice): string => {
+    const choiceText = choice.text.toLowerCase();
+
+    // Convert choice text to action message
+    if (choiceText.includes("follow") || choiceText.includes("money")) {
+      return "Following the money trail...";
+    }
+    if (
+      choiceText.includes("witness") ||
+      choiceText.includes("question") ||
+      choiceText.includes("talk")
+    ) {
+      return "Talking with the witness...";
+    }
+    if (choiceText.includes("confront")) {
+      return "Confronting the source...";
+    }
+    if (
+      choiceText.includes("watch") ||
+      choiceText.includes("wait") ||
+      choiceText.includes("observe")
+    ) {
+      return "Observing from a distance...";
+    }
+    if (choiceText.includes("trust")) {
+      return "Trusting the witness...";
+    }
+    if (choiceText.includes("investigate") || choiceText.includes("deeper")) {
+      return "Investigating further...";
+    }
+
+    // Default: convert choice to action form
+    // "Follow the Money Trail" -> "Following the money trail..."
+    const actionForm = choice.text.toLowerCase().replace(/^(\w+)/, (match) => {
+      // Convert common verbs to -ing form
+      if (match === "follow") return "following";
+      if (match === "question") return "questioning";
+      if (match === "confront") return "confronting";
+      if (match === "investigate") return "investigating";
+      if (match === "trust") return "trusting";
+      return match + "ing";
+    });
+    return actionForm.charAt(0).toUpperCase() + actionForm.slice(1) + "...";
+  }, []);
+
+  // Function to handle item usage
+  const handleUseItem = useCallback(
+    (item: Item) => {
+      if (!item.usage || !missionData) return;
+
+      // Remove consumable item after use
+      if (item.type === "consumable") {
+        setPlayerItems((prev) => prev.filter((id) => id !== item.id));
+      }
+
+      switch (item.usage) {
+        case "broadenSearch":
+          if (item.usageData?.searchRadiusBonus) {
+            setTempSearchRadiusBonus(item.usageData.searchRadiusBonus);
+            setSearchPopup({
+              show: true,
+              type: "success",
+              message: `Search radius increased by ${item.usageData.searchRadiusBonus}m!`,
+            });
+            // Reset bonus after next search
+            setTimeout(() => setTempSearchRadiusBonus(0), 60000); // Reset after 60 seconds
+          }
+          break;
+        case "showClue":
+          if (item.usageData?.clueText) {
+            setSearchPopup({
+              show: true,
+              type: "success",
+              message: `🔍 Clue: ${item.usageData.clueText}`,
+            });
+          }
+          break;
+        case "enableChoice":
+          // This is handled by filtering choices based on items
+          setSearchPopup({
+            show: true,
+            type: "success",
+            message: "Item effect is already active!",
+          });
+          break;
+      }
+
+      setShowBackpackModal(false);
+    },
+    [missionData]
+  );
+
+  // Get available items from mission data
+  const availableItems = useMemo(() => {
+    if (!missionData) return [];
+    return missionData.items.filter((item) => playerItems.includes(item.id));
+  }, [missionData, playerItems]);
+
+  // Function to handle choice selection
+  const handleChoiceSelect = useCallback(
+    (choice: Choice) => {
+      // Record the choice
+      setPlayerChoices((prev) => [...prev, choice.id]);
+
+      // Give item if choice provides one
+      if (choice.givesItem) {
+        setPlayerItems((prev) => {
+          if (!prev.includes(choice.givesItem!)) {
+            return [...prev, choice.givesItem!];
+          }
+          return prev;
+        });
+      }
+
+      // Close choice modal first
+      setShowChoiceModal(false);
+      setPendingChoices([]);
+
+      // Store the next mission index to navigate to
+      let nextIndex: number | null = null;
+
+      // If choice has a nextMissionKey, find the mission
+      if (choice.nextMissionKey && missionData) {
+        const foundIndex = missionData.missions.findIndex(
+          (m) => m.key === choice.nextMissionKey
+        );
+        if (foundIndex !== -1) {
+          nextIndex = foundIndex;
+          setCurrentMissionIndex(foundIndex);
+        }
+      } else {
+        // Default: advance to next mission in sequence
+        const next = currentMissionIndex + 1;
+        if (next < (missionData?.missions.length ?? 0)) {
+          nextIndex = next;
+          setCurrentMissionIndex(next);
+        }
+      }
+
+      // Show choice action modal with loading animation
+      const actionMessage = generateChoiceActionMessage(choice);
+      setChoiceActionMessage(actionMessage);
+      setShowChoiceActionModal(true);
+
+      // Auto-close after 1.5 seconds and open mission modal
+      setTimeout(() => {
+        setShowChoiceActionModal(false);
+        if (nextIndex !== null) {
+          setIsOpenModal(true);
+        }
+      }, 1500);
+    },
+    [currentMissionIndex, missionData, generateChoiceActionMessage]
+  );
+
   // Function to close popup
   const closePopup = useCallback(() => {
     setSearchPopup({ show: false, type: null, message: "" });
-    // If we completed a mission, advance and open the next mission modal
+    // If we completed a mission or made a choice, check next steps
     if (pendingMissionAdvance) {
       setPendingMissionAdvance(false);
-      const next = currentMissionIndex + 1;
-      setCurrentMissionIndex(next);
-      setIsOpenModal(true);
+      const currentMission = missionData?.missions?.[currentMissionIndex];
+
+      // Give item if mission provides one
+      if (currentMission?.givesItem) {
+        setPlayerItems((prev) => {
+          if (!prev.includes(currentMission.givesItem!)) {
+            return [...prev, currentMission.givesItem!];
+          }
+          return prev;
+        });
+      }
+
+      // If mission has choices, filter by required items and show choice modal
+      if (currentMission?.choices && currentMission.choices.length > 0) {
+        // Filter choices to only show those the player can access
+        const availableChoices = currentMission.choices.filter((choice) => {
+          // If choice requires an item, check if player has it
+          if (choice.requiresItem) {
+            return playerItems.includes(choice.requiresItem);
+          }
+          // If choice requires an item that enables it, check player has that item
+          const itemThatEnables = missionData?.items.find(
+            (item) =>
+              item.usage === "enableChoice" &&
+              item.usageData?.enablesChoiceId === choice.id
+          );
+          if (itemThatEnables) {
+            return playerItems.includes(itemThatEnables.id);
+          }
+          return true; // No requirements, always available
+        });
+        setPendingChoices(availableChoices);
+        if (availableChoices.length > 0) {
+          setShowChoiceModal(true);
+        }
+      } else {
+        // Otherwise, open mission modal for the current mission (already navigated to)
+        setIsOpenModal(true);
+      }
     }
-  }, [pendingMissionAdvance, currentMissionIndex]);
+  }, [pendingMissionAdvance, currentMissionIndex, missionData, playerItems]);
 
   useEffect(() => {
     if (!map) {
@@ -247,12 +469,13 @@ export const MapComponent = () => {
     canvas.style.cursor = "grab";
   }, [map]);
 
-  // Get current location when map loads
+  // Get current location when map loads (only once)
   useEffect(() => {
     if (map) {
       getCurrentLocation();
     }
-  }, [map, getCurrentLocation]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map]); // Only run when map is initially set
 
   // Open mission modal after app finishes rendering
   useEffect(() => {
@@ -268,7 +491,8 @@ export const MapComponent = () => {
       "***REMOVED-MAPBOX-TOKEN***";
     const mapInst = new mapboxgl.Map({
       container: "mapbox", // container ID
-      style: "mapbox://styles/marexo/cllo728t3003o01qx2ej3cgd3", // style URL
+      style: "mapbox://styles/marexo/clsryxjfn007c01qt04b28jjv", // noire style URL
+      // style: "mapbox://styles/marexo/cllo728t3003o01qx2ej3cgd3", // base style URL
       center: [16.62234832689191, 49.20801880401817], // default start center
       zoom: 10, // default start zoom
       minZoom: 7,
@@ -320,60 +544,6 @@ export const MapComponent = () => {
       properties: {},
     };
   }, []);
-
-  // place/update current mission target marker (no camera changes)
-  const targetMarkerRef = useRef<Marker | null>(null);
-  useEffect(() => {
-    if (!map) return;
-    if (targetMarkerRef.current) {
-      targetMarkerRef.current.remove();
-      targetMarkerRef.current = null;
-    }
-    const mission = missionData?.missions?.[currentMissionIndex];
-    if (mission && mission.showTarget) {
-      const el = document.createElement("div");
-      el.style.width = "30px";
-      el.style.height = "30px";
-      el.style.position = "relative";
-      el.style.display = "flex";
-      el.style.alignItems = "center";
-      el.style.justifyContent = "center";
-
-      // Create crosshair using CSS
-      const horizontal = document.createElement("div");
-      horizontal.style.width = "24px";
-      horizontal.style.height = "3px";
-      horizontal.style.backgroundColor = "#EF4444";
-      horizontal.style.position = "absolute";
-      horizontal.style.boxShadow = "0 0 2px rgba(255,255,255,0.8)";
-
-      const vertical = document.createElement("div");
-      vertical.style.width = "3px";
-      vertical.style.height = "24px";
-      vertical.style.backgroundColor = "#EF4444";
-      vertical.style.position = "absolute";
-      vertical.style.boxShadow = "0 0 2px rgba(255,255,255,0.8)";
-
-      // Center circle
-      const circle = document.createElement("div");
-      circle.style.width = "8px";
-      circle.style.height = "8px";
-      circle.style.borderRadius = "50%";
-      circle.style.backgroundColor = "#EF4444";
-      circle.style.border = "2px solid white";
-      circle.style.position = "absolute";
-      circle.style.boxShadow = "0 0 2px rgba(255,255,255,0.8)";
-
-      el.appendChild(horizontal);
-      el.appendChild(vertical);
-      el.appendChild(circle);
-
-      const m = new Marker({ element: el, anchor: "center" })
-        .setLngLat([curTarget.lng, curTarget.lat])
-        .addTo(map);
-      targetMarkerRef.current = m;
-    }
-  }, [map, curTarget, currentMissionIndex, missionData?.missions]);
 
   // Manage current location marker visibility based on radius circle toggle
   useEffect(() => {
@@ -519,12 +689,44 @@ export const MapComponent = () => {
         onClose={closePopup}
       />
 
-      {/* Loading Popup */}
+      {/* Choice Modal */}
+      <ChoiceModal
+        isOpen={showChoiceModal}
+        choices={pendingChoices}
+        onChoiceSelect={handleChoiceSelect}
+        title="Choose Your Path"
+      />
+
+      {/* Choice Action Modal */}
+      <ChoiceActionModal
+        isOpen={showChoiceActionModal}
+        message={choiceActionMessage}
+      />
+
+      {/* Backpack Modal */}
+      <BackpackModal
+        isOpen={showBackpackModal}
+        items={availableItems}
+        onClose={() => setShowBackpackModal(false)}
+        onUseItem={handleUseItem}
+      />
+
+      {/* Loading Popup - Searching */}
       <ModalWrapper isOpen={isSearching}>
         <div className="fixed left-1/2 top-1/2 z-50 flex w-64 -translate-x-1/2 -translate-y-1/2 transform items-center space-x-3 rounded-lg border border-blue-500 bg-map-blue p-4">
           <LoaderIcon className="w-6 h-6 text-blue-400 animate-spin flex-shrink-0" />
           <p className="text-sm font-medium text-blue-200">
             Searching the area...
+          </p>
+        </div>
+      </ModalWrapper>
+
+      {/* Loading Popup - Updating Location */}
+      <ModalWrapper isOpen={isUpdatingLocation}>
+        <div className="fixed left-1/2 top-1/2 z-50 flex w-64 -translate-x-1/2 -translate-y-1/2 transform items-center space-x-3 rounded-lg border border-blue-500 bg-map-blue p-4">
+          <LoaderIcon className="w-6 h-6 text-blue-400 animate-spin flex-shrink-0" />
+          <p className="text-sm font-medium text-blue-200">
+            Updating your current location...
           </p>
         </div>
       </ModalWrapper>
@@ -550,7 +752,7 @@ export const MapComponent = () => {
               <span className="hidden sm:inline">Mission</span>
             </div>
           </Button>
-          <Button>
+          <Button onClick={() => setShowBackpackModal(true)}>
             <div className="flex flex-row gap-1 fill-map-white">
               <BriefcaseIcon />
               <span className="hidden sm:inline">Backpack</span>
