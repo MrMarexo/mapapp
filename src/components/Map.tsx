@@ -14,6 +14,7 @@ import {
   BriefcaseIcon,
   MapPinIcon,
   LoaderIcon,
+  RadarIcon,
 } from "lucide-react";
 import { Button } from "../components/Button";
 import { useMissionData } from "../hooks/useMissionData";
@@ -22,6 +23,7 @@ export const MapComponent = () => {
   const [map, setMap] = useState<Map | null>(null);
   const [currentLocation, setCurrentLocation] = useState<LngLat | null>(null);
   const [isSearching, setIsSearching] = useState(false);
+  const [isUpdatingLocation, setIsUpdatingLocation] = useState(false);
   const [searchPopup, setSearchPopup] = useState<{
     show: boolean;
     type: "success" | "failure" | null;
@@ -46,6 +48,8 @@ export const MapComponent = () => {
 
   const [isOpenModal, setIsOpenModal] = useState(false);
   const [pendingMissionAdvance, setPendingMissionAdvance] = useState(false);
+  const [showRadiusCircle, setShowRadiusCircle] = useState(true);
+  const currentLocationMarkerRef = useRef<Marker | null>(null);
 
   // Function to add current location marker
   const addCurrentLocationMarker = useCallback(
@@ -53,9 +57,14 @@ export const MapComponent = () => {
       if (!map) return;
 
       // Remove existing current location marker if it exists
-      const existingMarker = document.getElementById("current-location-marker");
-      if (existingMarker) {
-        existingMarker.remove();
+      if (currentLocationMarkerRef.current) {
+        currentLocationMarkerRef.current.remove();
+        currentLocationMarkerRef.current = null;
+      }
+
+      // Don't add marker if radius circle is shown
+      if (showRadiusCircle) {
+        return;
       }
 
       // Create new marker element
@@ -76,16 +85,21 @@ export const MapComponent = () => {
       });
 
       // Create and add marker
-      new Marker({ element })
+      const marker = new Marker({ element })
         .setLngLat([location.lng, location.lat])
         .addTo(map);
+      currentLocationMarkerRef.current = marker;
     },
-    [map]
+    [map, showRadiusCircle]
   );
 
   // Function to get current location
   const getCurrentLocation = useCallback(() => {
     if (navigator.geolocation) {
+      setIsUpdatingLocation(true);
+      const startTime = Date.now();
+      const minLoadingTime = 800; // Minimum time to show loading animation in ms
+
       navigator.geolocation.getCurrentPosition(
         (position) => {
           const { longitude, latitude } = position.coords;
@@ -97,9 +111,22 @@ export const MapComponent = () => {
           if (map) {
             addCurrentLocationMarker(location);
           }
+
+          // Ensure minimum loading time
+          const elapsedTime = Date.now() - startTime;
+          const remainingTime = Math.max(0, minLoadingTime - elapsedTime);
+          setTimeout(() => {
+            setIsUpdatingLocation(false);
+          }, remainingTime);
         },
         (error) => {
           console.error("Error getting location:", error);
+          // Ensure minimum loading time even on error
+          const elapsedTime = Date.now() - startTime;
+          const remainingTime = Math.max(0, minLoadingTime - elapsedTime);
+          setTimeout(() => {
+            setIsUpdatingLocation(false);
+          }, remainingTime);
         }
       );
     } else {
@@ -258,6 +285,42 @@ export const MapComponent = () => {
     setMap(mapInst);
   }, []);
 
+  // Helper function to create a circle polygon from center and radius in meters
+  const createCircle = useCallback((center: LngLat, radiusMeters: number) => {
+    const points = 64; // Number of points to create smooth circle
+    const coordinates: [number, number][] = [];
+
+    // Convert radius from meters to degrees
+    // Longitude: 1 degree ≈ 111,320 * cos(latitude) meters
+    // Latitude: 1 degree ≈ 111,320 meters
+    const metersPerDegree = 111320;
+    const latRad = (center.lat * Math.PI) / 180;
+
+    for (let i = 0; i < points; i++) {
+      const angle = (i * 360) / points;
+      const radians = (angle * Math.PI) / 180;
+      // Calculate offset in meters for this angle
+      const offsetX = radiusMeters * Math.cos(radians); // east-west in meters
+      const offsetY = radiusMeters * Math.sin(radians); // north-south in meters
+      // Convert to degrees
+      const lng = center.lng + offsetX / (metersPerDegree * Math.cos(latRad));
+      const lat = center.lat + offsetY / metersPerDegree;
+      coordinates.push([lng, lat]);
+    }
+
+    // Close the polygon (GeoJSON requires first and last points to be the same)
+    coordinates.push(coordinates[0]);
+
+    return {
+      type: "Feature" as const,
+      geometry: {
+        type: "Polygon" as const,
+        coordinates: [coordinates],
+      },
+      properties: {},
+    };
+  }, []);
+
   // place/update current mission target marker (no camera changes)
   const targetMarkerRef = useRef<Marker | null>(null);
   useEffect(() => {
@@ -311,6 +374,99 @@ export const MapComponent = () => {
       targetMarkerRef.current = m;
     }
   }, [map, curTarget, currentMissionIndex, missionData?.missions]);
+
+  // Manage current location marker visibility based on radius circle toggle
+  useEffect(() => {
+    if (!map || !currentLocation) return;
+
+    if (showRadiusCircle) {
+      // Hide marker when radius circle is shown
+      if (currentLocationMarkerRef.current) {
+        currentLocationMarkerRef.current.remove();
+        currentLocationMarkerRef.current = null;
+      }
+    } else {
+      // Show marker when radius circle is hidden
+      if (!currentLocationMarkerRef.current) {
+        addCurrentLocationMarker(currentLocation);
+      }
+    }
+  }, [map, currentLocation, showRadiusCircle, addCurrentLocationMarker]);
+
+  // Manage radius circle overlay
+  useEffect(() => {
+    if (!map || !currentLocation || !showRadiusCircle) {
+      // Remove circle if map not ready, no location, or hidden
+      if (map) {
+        if (map.getLayer("radius-circle")) {
+          map.removeLayer("radius-circle");
+        }
+        if (map.getLayer("radius-circle-outline")) {
+          map.removeLayer("radius-circle-outline");
+        }
+        if (map.getSource("radius-circle")) {
+          map.removeSource("radius-circle");
+        }
+      }
+      return;
+    }
+
+    // Wait for map to be fully loaded
+    if (!map.loaded()) {
+      map.once("load", () => {
+        updateRadiusCircle();
+      });
+      return;
+    }
+
+    updateRadiusCircle();
+
+    function updateRadiusCircle() {
+      if (!map || !currentLocation) return;
+
+      const circleFeature = createCircle(currentLocation, allowedDiff);
+
+      // Remove existing source and layers if they exist
+      if (map.getLayer("radius-circle")) {
+        map.removeLayer("radius-circle");
+      }
+      if (map.getLayer("radius-circle-outline")) {
+        map.removeLayer("radius-circle-outline");
+      }
+      if (map.getSource("radius-circle")) {
+        map.removeSource("radius-circle");
+      }
+
+      // Add source
+      map.addSource("radius-circle", {
+        type: "geojson",
+        data: circleFeature,
+      });
+
+      // Add layer
+      map.addLayer({
+        id: "radius-circle",
+        type: "fill",
+        source: "radius-circle",
+        paint: {
+          "fill-color": "#3B82F6",
+          "fill-opacity": 0.2,
+        },
+      });
+
+      // Add outline
+      map.addLayer({
+        id: "radius-circle-outline",
+        type: "line",
+        source: "radius-circle",
+        paint: {
+          "line-color": "#3B82F6",
+          "line-width": 2,
+          "line-opacity": 0.5,
+        },
+      });
+    }
+  }, [map, currentLocation, allowedDiff, showRadiusCircle, createCircle]);
 
   return (
     <div className="h-screen w-screen flex flex-col relative">
@@ -403,19 +559,44 @@ export const MapComponent = () => {
           <Button onClick={checkPosition} disabled={isSearching}>
             <div className="flex flex-row gap-1 fill-map-white">
               {isSearching ? (
-                <LoaderIcon className="w-4 h-4 animate-spin" />
+                <div className="w-5 h-5 flex items-center justify-center">
+                  <LoaderIcon className="w-5 h-5 animate-spin" />
+                </div>
               ) : (
-                <ScanSearchIcon />
+                <ScanSearchIcon className="w-5 h-5" />
               )}
               <span className="hidden sm:inline">
                 {isSearching ? "Searching..." : "Search Area"}
               </span>
             </div>
           </Button>
-          <Button onClick={getCurrentLocation}>
+          <Button onClick={getCurrentLocation} disabled={isUpdatingLocation}>
             <div className="flex flex-row gap-1 fill-map-white">
-              <MapPinIcon />
-              <span className="hidden sm:inline">Update Location</span>
+              {isUpdatingLocation ? (
+                <div className="w-5 h-5 flex items-center justify-center">
+                  <LoaderIcon className="w-5 h-5 animate-spin" />
+                </div>
+              ) : (
+                <MapPinIcon className="w-5 h-5" />
+              )}
+              <span className="hidden sm:inline">
+                {isUpdatingLocation ? "Updating..." : "Update Location"}
+              </span>
+            </div>
+          </Button>
+          <Button onClick={() => setShowRadiusCircle(!showRadiusCircle)}>
+            <div className="flex flex-row gap-1 fill-map-white">
+              <RadarIcon
+                className={showRadiusCircle ? "text-blue-400" : ""}
+                style={
+                  showRadiusCircle
+                    ? { stroke: "#60a5fa", color: "#60a5fa" }
+                    : undefined
+                }
+              />
+              <span className="hidden sm:inline">
+                {showRadiusCircle ? "Hide Radius" : "Show Radius"}
+              </span>
             </div>
           </Button>
         </div>
