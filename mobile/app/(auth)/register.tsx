@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect } from "react";
 import {
   View,
   Text,
@@ -9,19 +9,19 @@ import {
   Platform,
   ScrollView,
   Alert,
-} from 'react-native';
-import { Link, router, useRootNavigationState } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useAuthStore } from '@/stores/authStore';
+} from "react-native";
+import { Link, router, useRootNavigationState } from "expo-router";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { useAuthStore } from "@/stores/authStore";
 
 /**
  * Register screen
  */
 export default function RegisterScreen() {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [error, setError] = useState('');
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [error, setError] = useState("");
   const [registerSuccess, setRegisterSuccess] = useState(false);
   const { register, isLoading, isAuthenticated } = useAuthStore();
   const rootNavigationState = useRootNavigationState();
@@ -30,25 +30,25 @@ export default function RegisterScreen() {
   useEffect(() => {
     if (registerSuccess && rootNavigationState?.key && isAuthenticated) {
       console.log("[Register] Navigation ready, redirecting to game...");
-      router.replace('/(game)');
+      router.replace("/(game)");
     }
   }, [registerSuccess, rootNavigationState?.key, isAuthenticated]);
 
   const handleRegister = async () => {
-    setError('');
+    setError("");
 
     if (!email.trim() || !password.trim() || !confirmPassword.trim()) {
-      setError('Please fill in all fields');
+      setError("Please fill in all fields");
       return;
     }
 
     if (password !== confirmPassword) {
-      setError('Passwords do not match');
+      setError("Passwords do not match");
       return;
     }
 
     if (password.length < 6) {
-      setError('Password must be at least 6 characters');
+      setError("Password must be at least 6 characters");
       return;
     }
 
@@ -57,16 +57,17 @@ export default function RegisterScreen() {
       console.log("[Register] Success!");
       setRegisterSuccess(true);
     } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'Registration failed';
+      const errorMessage =
+        err instanceof Error ? err.message : "Registration failed";
       setError(errorMessage);
-      Alert.alert('Registration Failed', errorMessage);
+      Alert.alert("Registration Failed", errorMessage);
     }
   };
 
   return (
     <SafeAreaView className="flex-1 bg-map-blue">
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
         className="flex-1"
       >
         <ScrollView
@@ -147,7 +148,7 @@ export default function RegisterScreen() {
               {/* Register Button */}
               <TouchableOpacity
                 className={`mt-6 py-4 rounded-lg ${
-                  isLoading ? 'bg-map-green-200/50' : 'bg-map-green-200'
+                  isLoading ? "bg-map-green-200/50" : "bg-map-green-200"
                 }`}
                 onPress={handleRegister}
                 disabled={isLoading}
@@ -165,7 +166,7 @@ export default function RegisterScreen() {
               {/* Login Link */}
               <View className="flex-row justify-center mt-6">
                 <Text className="text-map-white/60">
-                  Already have an account?{' '}
+                  Already have an account?{" "}
                 </Text>
                 <Link href="/(auth)/login" asChild>
                   <TouchableOpacity>
@@ -182,4 +183,3 @@ export default function RegisterScreen() {
     </SafeAreaView>
   );
 }
-

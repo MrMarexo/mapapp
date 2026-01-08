@@ -1,16 +1,16 @@
-import { useEffect, useRef, useCallback, useMemo, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { CONFIG } from '@/services/config';
+import { useEffect, useRef, useCallback, useMemo, useState } from "react";
+import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
+import { CONFIG } from "@/services/config";
 
 // Try to import MapLibre - will fail in Expo Go
-let MapLibreGL: typeof import('@maplibre/maplibre-react-native') | null = null;
+let MapLibreGL: typeof import("@maplibre/maplibre-react-native") | null = null;
 let isMapLibreAvailable = false;
 
 try {
-  MapLibreGL = require('@maplibre/maplibre-react-native');
+  MapLibreGL = require("@maplibre/maplibre-react-native");
   isMapLibreAvailable = true;
 } catch (e) {
-  console.log('MapLibre not available - using placeholder map');
+  console.log("MapLibre not available - using placeholder map");
   isMapLibreAvailable = false;
 }
 
@@ -29,7 +29,11 @@ interface MapProps {
 /**
  * Placeholder map for Expo Go (when native MapLibre isn't available)
  */
-function PlaceholderMap({ currentLocation, showRadiusCircle, allowedDiff }: MapProps) {
+function PlaceholderMap({
+  currentLocation,
+  showRadiusCircle,
+  allowedDiff,
+}: MapProps) {
   return (
     <View style={styles.placeholderContainer}>
       <View style={styles.placeholderContent}>
@@ -37,19 +41,20 @@ function PlaceholderMap({ currentLocation, showRadiusCircle, allowedDiff }: MapP
         <Text style={styles.placeholderSubtitle}>
           MapLibre requires a development build
         </Text>
-        
+
         <View style={styles.placeholderInfo}>
           {currentLocation ? (
             <>
               <Text style={styles.infoText}>📍 Your Location:</Text>
               <Text style={styles.coordText}>
-                {currentLocation.latitude.toFixed(6)}, {currentLocation.longitude.toFixed(6)}
+                {currentLocation.latitude.toFixed(6)},{" "}
+                {currentLocation.longitude.toFixed(6)}
               </Text>
             </>
           ) : (
             <Text style={styles.infoText}>📍 Location: Not available</Text>
           )}
-          
+
           {showRadiusCircle && (
             <Text style={styles.radiusText}>
               🔵 Search radius: {allowedDiff}m
@@ -60,7 +65,7 @@ function PlaceholderMap({ currentLocation, showRadiusCircle, allowedDiff }: MapP
         <View style={styles.buildInstructions}>
           <Text style={styles.instructionTitle}>To enable the map:</Text>
           <Text style={styles.instructionText}>
-            Run: npx expo prebuild{'\n'}
+            Run: npx expo prebuild{"\n"}
             Then: npx expo run:ios
           </Text>
         </View>
@@ -99,7 +104,9 @@ export function Map({
   }
 
   // Default center (Brno, Czech Republic)
-  const defaultCenter: [number, number] = [16.62234832689191, 49.20801880401817];
+  const defaultCenter: [number, number] = [
+    16.62234832689191, 49.20801880401817,
+  ];
 
   // Generate circle GeoJSON for radius visualization
   const circleGeoJSON = useMemo(() => {
@@ -115,19 +122,21 @@ export function Map({
       const radians = (angle * Math.PI) / 180;
       const offsetX = allowedDiff * Math.cos(radians);
       const offsetY = allowedDiff * Math.sin(radians);
-      const lng = currentLocation.longitude + offsetX / (metersPerDegree * Math.cos(latRad));
+      const lng =
+        currentLocation.longitude +
+        offsetX / (metersPerDegree * Math.cos(latRad));
       const lat = currentLocation.latitude + offsetY / metersPerDegree;
       coordinates.push([lng, lat]);
     }
     coordinates.push(coordinates[0]); // Close the polygon
 
     return {
-      type: 'FeatureCollection' as const,
+      type: "FeatureCollection" as const,
       features: [
         {
-          type: 'Feature' as const,
+          type: "Feature" as const,
           geometry: {
-            type: 'Polygon' as const,
+            type: "Polygon" as const,
             coordinates: [coordinates],
           },
           properties: {},
@@ -180,7 +189,7 @@ export function Map({
         <MapLibreGL.MapView
           ref={mapRef}
           style={styles.map}
-          styleURL={CONFIG.MAP_STYLE_URL}
+          // styleURL={CONFIG.MAP_STYLE_URL}
           logoEnabled={false}
           attributionEnabled={false}
           compassEnabled
@@ -222,14 +231,14 @@ export function Map({
               <MapLibreGL.FillLayer
                 id="radius-circle-fill"
                 style={{
-                  fillColor: '#3B82F6',
+                  fillColor: "#3B82F6",
                   fillOpacity: 0.2,
                 }}
               />
               <MapLibreGL.LineLayer
                 id="radius-circle-outline"
                 style={{
-                  lineColor: '#3B82F6',
+                  lineColor: "#3B82F6",
                   lineWidth: 2,
                   lineOpacity: 0.5,
                 }}
@@ -252,7 +261,10 @@ export function Map({
         <View style={styles.controlsContainer}>
           {/* Zoom In */}
           <TouchableOpacity
-            style={[styles.controlButton, currentZoom >= MAX_ZOOM && styles.controlButtonDisabled]}
+            style={[
+              styles.controlButton,
+              currentZoom >= MAX_ZOOM && styles.controlButtonDisabled,
+            ]}
             onPress={handleZoomIn}
             disabled={currentZoom >= MAX_ZOOM}
             activeOpacity={0.7}
@@ -262,7 +274,10 @@ export function Map({
 
           {/* Zoom Out */}
           <TouchableOpacity
-            style={[styles.controlButton, currentZoom <= MIN_ZOOM && styles.controlButtonDisabled]}
+            style={[
+              styles.controlButton,
+              currentZoom <= MIN_ZOOM && styles.controlButtonDisabled,
+            ]}
             onPress={handleZoomOut}
             disabled={currentZoom <= MIN_ZOOM}
             activeOpacity={0.7}
@@ -284,7 +299,7 @@ export function Map({
       </View>
     );
   } catch (error) {
-    console.error('Map render error:', error);
+    console.error("Map render error:", error);
     setMapError(true);
     return (
       <PlaceholderMap
@@ -300,14 +315,14 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     borderRadius: 8,
-    overflow: 'hidden',
+    overflow: "hidden",
   },
   map: {
     flex: 1,
   },
   // Map control buttons
   controlsContainer: {
-    position: 'absolute',
+    position: "absolute",
     right: 12,
     top: 12,
     gap: 8,
@@ -316,12 +331,12 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 8,
-    backgroundColor: 'rgba(3, 22, 38, 0.85)',
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: "rgba(3, 22, 38, 0.85)",
+    alignItems: "center",
+    justifyContent: "center",
     borderWidth: 1,
-    borderColor: 'rgba(242, 229, 213, 0.2)',
-    shadowColor: '#000',
+    borderColor: "rgba(242, 229, 213, 0.2)",
+    shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,
     shadowRadius: 4,
@@ -332,28 +347,28 @@ const styles = StyleSheet.create({
   },
   controlButtonText: {
     fontSize: 24,
-    fontWeight: '300',
-    color: '#f2e5d5',
+    fontWeight: "300",
+    color: "#f2e5d5",
     lineHeight: 28,
   },
   locationButton: {
     marginTop: 8,
-    backgroundColor: 'rgba(59, 130, 246, 0.85)',
-    borderColor: 'rgba(59, 130, 246, 0.5)',
+    backgroundColor: "rgba(59, 130, 246, 0.85)",
+    borderColor: "rgba(59, 130, 246, 0.5)",
   },
   locationButtonText: {
     fontSize: 20,
-    color: '#ffffff',
+    color: "#ffffff",
     lineHeight: 24,
   },
   locationMarker: {
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: 'white',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#3B82F6',
+    backgroundColor: "white",
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#3B82F6",
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.5,
     shadowRadius: 4,
@@ -363,80 +378,80 @@ const styles = StyleSheet.create({
     width: 16,
     height: 16,
     borderRadius: 8,
-    backgroundColor: '#3B82F6',
+    backgroundColor: "#3B82F6",
   },
   centerDot: {
     width: 12,
     height: 12,
     borderRadius: 6,
-    backgroundColor: '#3B82F6',
+    backgroundColor: "#3B82F6",
     borderWidth: 2,
-    borderColor: 'white',
+    borderColor: "white",
   },
   // Placeholder styles
   placeholderContainer: {
     flex: 1,
     borderRadius: 8,
-    overflow: 'hidden',
-    backgroundColor: '#0d2137',
+    overflow: "hidden",
+    backgroundColor: "#0d2137",
     borderWidth: 1,
-    borderColor: 'rgba(242, 229, 213, 0.2)',
+    borderColor: "rgba(242, 229, 213, 0.2)",
   },
   placeholderContent: {
     flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
+    justifyContent: "center",
+    alignItems: "center",
     padding: 20,
   },
   placeholderTitle: {
     fontSize: 32,
-    color: '#f2e5d5',
+    color: "#f2e5d5",
     marginBottom: 8,
   },
   placeholderSubtitle: {
     fontSize: 14,
-    color: 'rgba(242, 229, 213, 0.6)',
+    color: "rgba(242, 229, 213, 0.6)",
     marginBottom: 24,
   },
   placeholderInfo: {
-    backgroundColor: 'rgba(59, 130, 246, 0.1)',
+    backgroundColor: "rgba(59, 130, 246, 0.1)",
     borderRadius: 8,
     padding: 16,
-    width: '100%',
+    width: "100%",
     marginBottom: 20,
   },
   infoText: {
     fontSize: 14,
-    color: '#f2e5d5',
+    color: "#f2e5d5",
     marginBottom: 4,
   },
   coordText: {
     fontSize: 12,
-    color: '#60a5fa',
-    fontFamily: 'monospace',
+    color: "#60a5fa",
+    fontFamily: "monospace",
     marginBottom: 8,
   },
   radiusText: {
     fontSize: 14,
-    color: '#60a5fa',
+    color: "#60a5fa",
     marginTop: 8,
   },
   buildInstructions: {
-    backgroundColor: 'rgba(242, 229, 213, 0.05)',
+    backgroundColor: "rgba(242, 229, 213, 0.05)",
     borderRadius: 8,
     padding: 16,
-    width: '100%',
+    width: "100%",
     borderWidth: 1,
-    borderColor: 'rgba(242, 229, 213, 0.1)',
+    borderColor: "rgba(242, 229, 213, 0.1)",
   },
   instructionTitle: {
     fontSize: 12,
-    color: 'rgba(242, 229, 213, 0.8)',
+    color: "rgba(242, 229, 213, 0.8)",
     marginBottom: 8,
   },
   instructionText: {
     fontSize: 11,
-    color: 'rgba(242, 229, 213, 0.5)',
-    fontFamily: 'monospace',
+    color: "rgba(242, 229, 213, 0.5)",
+    fontFamily: "monospace",
   },
 });

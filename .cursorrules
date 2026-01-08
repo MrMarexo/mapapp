@@ -1,12 +1,14 @@
 # Cursor Rules for Mapventure
 
 ## General Guidelines
+
 - Always use TypeScript with strict type checking
 - Use functional components with hooks
 - Prefer async/await over promises
 - Write self-documenting code with clear variable names
 
 ## Code Style
+
 - Use 2 spaces for indentation
 - Use single quotes for strings (unless double quotes are needed)
 - Always add JSDoc comments for exported functions and components
@@ -14,6 +16,7 @@
 - Keep functions small and focused on a single responsibility
 
 ## React Native / Expo Specific
+
 - Use Expo Router for navigation
 - Use NativeWind (Tailwind CSS) for styling with className prop
 - Use TypeScript interfaces for component props
@@ -21,6 +24,7 @@
 - Use expo-secure-store for sensitive data storage
 
 ## Mobile App Structure
+
 - Place screens in app/ directory using Expo Router conventions
 - Place reusable components in components/
 - Place custom hooks in hooks/
@@ -29,6 +33,7 @@
 - Place API services in services/
 
 ## Backend API Routes
+
 - Always validate input data with Zod
 - Return proper HTTP status codes
 - Handle errors gracefully with try-catch blocks
@@ -36,16 +41,19 @@
 - Use JWT for authentication
 
 ## Testing
+
 - Write unit tests for utility functions
 - Test components with user interactions in mind
 - Mock external API calls in tests
 
 ## Git
+
 - Write clear, descriptive commit messages
 - Keep commits focused on a single change
 - Don't commit sensitive data or API keys
 
 ## Performance
+
 - Optimize images and assets
 - Use React.memo for expensive components
 - Implement proper loading states
