@@ -189,9 +189,10 @@ export function Map({
         <MapLibreGL.MapView
           ref={mapRef}
           style={styles.map}
-          // styleURL={CONFIG.MAP_STYLE_URL}
-          logoEnabled={false}
-          attributionEnabled={false}
+          mapStyle={CONFIG.MAP_STYLE_URL}
+          logoEnabled
+          attributionEnabled
+          zoomEnabled
           compassEnabled
           onDidFinishLoadingMap={onMapReady}
           onRegionDidChange={(feature) => {

@@ -360,9 +360,6 @@ export default function GameScreen() {
 
     return (
       <View>
-        <Text className="text-xl font-semibold text-white mb-3">
-          {mission.name}
-        </Text>
         <Text className="text-map-white leading-6">{content}</Text>
         {mission.puzzleNote && (
           <View className="mt-4 p-3 rounded border border-yellow-500 bg-yellow-900/20">
@@ -384,7 +381,11 @@ export default function GameScreen() {
   return (
     <SafeAreaView className="flex-1 bg-map-blue" edges={["top"]}>
       {/* Mission Modal */}
-      <MissionModal isOpen={isOpenModal} onClose={() => setIsOpenModal(false)}>
+      <MissionModal
+        isOpen={isOpenModal}
+        onClose={() => setIsOpenModal(false)}
+        missionName={missionData?.missions?.[currentMissionIndex]?.name}
+      >
         {isLoadingMissions ? (
           <View className="items-center justify-center p-4">
             <ActivityIndicator color="#60a5fa" />
@@ -446,16 +447,12 @@ export default function GameScreen() {
       <Drawer isOpen={showDrawer} onClose={() => setShowDrawer(false)} />
 
       {/* Header */}
-      <View className="px-4 pt-2 pb-3 relative">
-        <Text className="font-handwriting text-4xl font-bold text-center text-map-white">
+      <View className="px-4 pt-2 pb-3 relative flex-row items-center justify-between">
+        <Text className="pl-4 font-handwriting text-4xl font-bold text-start text-map-white">
           Mapventure
         </Text>
-        <TouchableOpacity
-          onPress={() => setShowDrawer(true)}
-          className="absolute right-4 top-2"
-          hitSlop={8}
-        >
-          <Menu size={24} color="#f2e5d5" />
+        <TouchableOpacity onPress={() => setShowDrawer(true)} hitSlop={8}>
+          <Menu size={28} color="#f2e5d5" />
         </TouchableOpacity>
       </View>
 

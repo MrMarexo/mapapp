@@ -22,7 +22,7 @@ const DEV_API_URL = __DEV__
  *
  * Replace this demo key with your own for production use.
  */
-const MAPTILER_API_KEY = "get_your_free_key_at_maptiler.com";
+const MAPTILER_API_KEY = "T4VYdBLiuumvbK4W2qGU";
 
 /**
  * Available MapTiler Styles (all include buildings, POIs, terrain):
@@ -34,7 +34,8 @@ const MAPTILER_API_KEY = "get_your_free_key_at_maptiler.com";
  * - satellite        : Satellite imagery
  * - hybrid           : Satellite + labels
  */
-const MAPTILER_STYLE = "streets-v2-dark"; // Dark theme matches your app
+const MAPTILER_STYLE = "toner-v2"; // Dark theme matches your app
+// const MAPTILER_STYLE = "streets-v2-dark"; // Dark theme matches your app
 
 export const CONFIG = {
   API_BASE_URL: `${DEV_API_URL}/api`,
