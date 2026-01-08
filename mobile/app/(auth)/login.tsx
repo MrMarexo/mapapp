@@ -14,6 +14,7 @@ import { Link, router, useRootNavigationState } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuthStore } from "@/stores/authStore";
 import { CONFIG } from "@/services/config";
+import { ApiError } from "@/services/api";
 
 /**
  * Login screen
@@ -50,12 +51,21 @@ export default function LoginScreen() {
       console.log("[Login] Success!");
       setLoginSuccess(true);
     } catch (err) {
-      console.error("[Login] Error:", err);
-      const errorMessage = err instanceof Error ? err.message : "Login failed";
-      setError(errorMessage);
-
-      // Also show an alert for visibility
-      Alert.alert("Login Failed", errorMessage);
+      // Handle ApiError with validation details
+      if (err instanceof ApiError) {
+        const errorMessage = err.getMessage();
+        setError(errorMessage);
+        // Don't show alert for validation errors - they're shown in the form
+        if (!err.fieldErrors && !err.formErrors) {
+          Alert.alert("Login Failed", errorMessage);
+        }
+      } else {
+        // Handle other errors
+        const errorMessage =
+          err instanceof Error ? err.message : "Login failed. Please try again.";
+        setError(errorMessage);
+        Alert.alert("Login Failed", errorMessage);
+      }
     }
   };
 

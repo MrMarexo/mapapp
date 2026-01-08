@@ -13,6 +13,7 @@ import {
 import { Link, router, useRootNavigationState } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuthStore } from "@/stores/authStore";
+import { ApiError } from "@/services/api";
 
 /**
  * Register screen
@@ -57,10 +58,23 @@ export default function RegisterScreen() {
       console.log("[Register] Success!");
       setRegisterSuccess(true);
     } catch (err) {
-      const errorMessage =
-        err instanceof Error ? err.message : "Registration failed";
-      setError(errorMessage);
-      Alert.alert("Registration Failed", errorMessage);
+      // Handle ApiError with validation details
+      if (err instanceof ApiError) {
+        const errorMessage = err.getMessage();
+        setError(errorMessage);
+        // Don't show alert for validation errors - they're shown in the form
+        if (!err.fieldErrors && !err.formErrors) {
+          Alert.alert("Registration Failed", errorMessage);
+        }
+      } else {
+        // Handle other errors
+        const errorMessage =
+          err instanceof Error
+            ? err.message
+            : "Registration failed. Please try again.";
+        setError(errorMessage);
+        Alert.alert("Registration Failed", errorMessage);
+      }
     }
   };
 

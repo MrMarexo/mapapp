@@ -6,6 +6,51 @@ import { CONFIG } from "./config";
 const API_BASE_URL = CONFIG.API_BASE_URL;
 
 /**
+ * API Error with validation details
+ */
+export class ApiError extends Error {
+  fieldErrors?: Record<string, string[]>;
+  formErrors?: string[];
+
+  constructor(
+    message: string,
+    fieldErrors?: Record<string, string[]>,
+    formErrors?: string[]
+  ) {
+    super(message);
+    this.name = "ApiError";
+    this.fieldErrors = fieldErrors;
+    this.formErrors = formErrors;
+  }
+
+  /**
+   * Get a user-friendly error message
+   */
+  getMessage(): string {
+    // If there are form errors, use the first one
+    if (this.formErrors && this.formErrors.length > 0) {
+      return this.formErrors[0];
+    }
+
+    // If there are field errors, combine them
+    if (this.fieldErrors && Object.keys(this.fieldErrors).length > 0) {
+      const messages: string[] = [];
+      for (const [field, errors] of Object.entries(this.fieldErrors)) {
+        if (errors && errors.length > 0) {
+          messages.push(`${field}: ${errors[0]}`);
+        }
+      }
+      if (messages.length > 0) {
+        return messages.join(". ");
+      }
+    }
+
+    // Fallback to the main error message
+    return this.message;
+  }
+}
+
+/**
  * Get stored authentication token
  */
 async function getToken(): Promise<string | null> {
@@ -15,7 +60,7 @@ async function getToken(): Promise<string | null> {
 /**
  * Make an authenticated API request
  */
-async function fetchWithAuth<T>(
+export async function fetchWithAuth<T>(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<T> {
@@ -44,25 +89,64 @@ async function fetchWithAuth<T>(
     const data = await response.json();
 
     if (!response.ok) {
-      console.error(`[API] Error:`, data);
-      throw new Error(data.error || `HTTP error ${response.status}`);
+      // Parse validation errors if present
+      if (data.details) {
+        const fieldErrors = data.details.fieldErrors || {};
+        const formErrors = data.details.formErrors || [];
+        const errorMessage = data.error || "Validation failed";
+        
+        // Only log in dev mode, don't spam production logs
+        if (__DEV__) {
+          console.warn(`[API] Validation error:`, errorMessage);
+        }
+        
+        throw new ApiError(errorMessage, fieldErrors, formErrors);
+      }
+      
+      // Handle other API errors
+      const errorMessage = data.error || `HTTP error ${response.status}`;
+      if (__DEV__) {
+        console.warn(`[API] Error:`, errorMessage);
+      }
+      throw new ApiError(errorMessage);
     }
 
     console.log(`[API] Success`);
     return data as T;
   } catch (error) {
+    // If it's already an ApiError, re-throw it
+    if (error instanceof ApiError) {
+      throw error;
+    }
+
     // Handle network errors
     if (
       error instanceof TypeError &&
       error.message === "Network request failed"
     ) {
-      console.error(`[API] Network error - cannot reach ${url}`);
-      throw new Error(
+      if (__DEV__) {
+        console.error(`[API] Network error - cannot reach ${url}`);
+      }
+      throw new ApiError(
         `Cannot connect to server. Make sure the backend is running at ${API_BASE_URL}`
       );
     }
-    console.error(`[API] Request failed:`, error);
-    throw error;
+
+    // Handle JSON parsing errors
+    if (error instanceof SyntaxError) {
+      if (__DEV__) {
+        console.error(`[API] JSON parse error:`, error);
+      }
+      throw new ApiError("Invalid response from server");
+    }
+
+    // For other errors, wrap them
+    if (__DEV__) {
+      console.error(`[API] Request failed:`, error);
+    }
+    throw new ApiError(
+      error instanceof Error ? error.message : "An unexpected error occurred"
+    );
   }
 }
 

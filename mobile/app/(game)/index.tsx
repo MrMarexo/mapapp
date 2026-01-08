@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useMemo } from "react";
-import { View, Text, ActivityIndicator } from "react-native";
+import { View, Text, ActivityIndicator, TouchableOpacity } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   FileText,
@@ -8,10 +8,12 @@ import {
   MapPin,
   Radar,
   Loader,
+  Menu,
 } from "lucide-react-native";
 
 import { Map } from "@/components/Map";
 import { Button } from "@/components/Button";
+import { Drawer } from "@/components/Drawer";
 import {
   MissionModal,
   SearchResultModal,
@@ -56,6 +58,7 @@ export default function GameScreen() {
   const [showChoiceActionModal, setShowChoiceActionModal] = useState(false);
   const [choiceActionMessage, setChoiceActionMessage] = useState("");
   const [showBackpackModal, setShowBackpackModal] = useState(false);
+  const [showDrawer, setShowDrawer] = useState(false);
   const [pendingMissionAdvance, setPendingMissionAdvance] = useState(false);
   const [searchPopup, setSearchPopup] = useState<SearchPopupState>({
     show: false,
@@ -439,11 +442,21 @@ export default function GameScreen() {
         message="Updating your current location..."
       />
 
+      {/* Drawer */}
+      <Drawer isOpen={showDrawer} onClose={() => setShowDrawer(false)} />
+
       {/* Header */}
-      <View className="px-4 pt-2 pb-3">
+      <View className="px-4 pt-2 pb-3 relative">
         <Text className="font-handwriting text-4xl font-bold text-center text-map-white">
           Mapventure
         </Text>
+        <TouchableOpacity
+          onPress={() => setShowDrawer(true)}
+          className="absolute right-4 top-2"
+          hitSlop={8}
+        >
+          <Menu size={24} color="#f2e5d5" />
+        </TouchableOpacity>
       </View>
 
       {/* Map Container */}
