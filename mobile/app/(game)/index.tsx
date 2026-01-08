@@ -1,0 +1,497 @@
+import { useEffect, useState, useCallback, useMemo } from "react";
+import { View, Text, ActivityIndicator } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  FileText,
+  Briefcase,
+  ScanSearch,
+  MapPin,
+  Radar,
+  Loader,
+} from "lucide-react-native";
+
+import { Map } from "@/components/Map";
+import { Button } from "@/components/Button";
+import {
+  MissionModal,
+  SearchResultModal,
+  ChoiceModal,
+  ChoiceActionModal,
+  BackpackModal,
+  LoadingModal,
+} from "@/components/Modal";
+import { useGameStore } from "@/stores/gameStore";
+import { useLocation, calculateDistance } from "@/hooks/useLocation";
+import type { Choice, Item, SearchPopupState } from "@/types";
+
+/**
+ * Main game screen with map and mission controls
+ */
+export default function GameScreen() {
+  const {
+    missionData,
+    isLoadingMissions,
+    missionError,
+    currentMissionIndex,
+    playerItems,
+    tempSearchRadiusBonus,
+    fetchMissionData,
+    fetchProgress,
+    setCurrentMissionIndex,
+    advanceToMission,
+    addItem,
+    removeItem,
+    addChoice,
+    setTempSearchRadiusBonus,
+  } = useGameStore();
+
+  const { currentLocation, isUpdating, updateLocation } = useLocation();
+
+  // UI state
+  const [isOpenModal, setIsOpenModal] = useState(false);
+  const [isSearching, setIsSearching] = useState(false);
+  const [showRadiusCircle, setShowRadiusCircle] = useState(true);
+  const [showChoiceModal, setShowChoiceModal] = useState(false);
+  const [pendingChoices, setPendingChoices] = useState<Choice[]>([]);
+  const [showChoiceActionModal, setShowChoiceActionModal] = useState(false);
+  const [choiceActionMessage, setChoiceActionMessage] = useState("");
+  const [showBackpackModal, setShowBackpackModal] = useState(false);
+  const [pendingMissionAdvance, setPendingMissionAdvance] = useState(false);
+  const [searchPopup, setSearchPopup] = useState<SearchPopupState>({
+    show: false,
+    type: null,
+    message: "",
+  });
+
+  // Calculate allowed difference with bonus
+  const baseAllowedDiff = missionData?.allowedDiffMeters ?? 150;
+  const allowedDiff = baseAllowedDiff + tempSearchRadiusBonus;
+
+  // Current target coordinates
+  const curTarget = useMemo(() => {
+    const mission = missionData?.missions?.[currentMissionIndex];
+    if (mission) {
+      return { latitude: mission.lat, longitude: mission.lng };
+    }
+    return { latitude: 49.20503503574543, longitude: 16.620570086508447 };
+  }, [missionData, currentMissionIndex]);
+
+  // Get available items from player inventory
+  const availableItems = useMemo(() => {
+    if (!missionData) return [];
+    return missionData.items.filter((item) => playerItems.includes(item.id));
+  }, [missionData, playerItems]);
+
+  // Fetch data on mount
+  useEffect(() => {
+    fetchMissionData();
+    fetchProgress();
+  }, []);
+
+  // Open mission modal after initial load
+  useEffect(() => {
+    if (missionData && !isLoadingMissions) {
+      const timer = setTimeout(() => setIsOpenModal(true), 1500);
+      return () => clearTimeout(timer);
+    }
+  }, [missionData, isLoadingMissions]);
+
+  // Get initial location
+  useEffect(() => {
+    updateLocation();
+  }, []);
+
+  /**
+   * Generate action message from choice
+   */
+  const generateChoiceActionMessage = useCallback((choice: Choice): string => {
+    const text = choice.text.toLowerCase();
+
+    if (text.includes("follow") || text.includes("money")) {
+      return "Following the money trail...";
+    }
+    if (
+      text.includes("witness") ||
+      text.includes("question") ||
+      text.includes("talk")
+    ) {
+      return "Talking with the witness...";
+    }
+    if (text.includes("confront")) {
+      return "Confronting the source...";
+    }
+    if (
+      text.includes("watch") ||
+      text.includes("wait") ||
+      text.includes("observe")
+    ) {
+      return "Observing from a distance...";
+    }
+    if (text.includes("trust")) {
+      return "Trusting the witness...";
+    }
+    if (text.includes("investigate") || text.includes("deeper")) {
+      return "Investigating further...";
+    }
+
+    // Default
+    return choice.text + "...";
+  }, []);
+
+  /**
+   * Check position against target
+   */
+  const checkPosition = useCallback(async () => {
+    let loc = currentLocation;
+
+    if (!loc) {
+      setIsSearching(true);
+      loc = await updateLocation();
+      setIsSearching(false);
+    }
+
+    if (!loc) {
+      setSearchPopup({
+        show: true,
+        type: "failure",
+        message: "No location available. Please enable location and try again.",
+      });
+      return;
+    }
+
+    setIsSearching(true);
+    await new Promise((resolve) => setTimeout(resolve, 800));
+
+    const distance = calculateDistance(loc, curTarget);
+    setIsSearching(false);
+
+    if (distance <= allowedDiff) {
+      const isLast =
+        (missionData?.missions?.length ?? 0) - 1 === currentMissionIndex;
+      setSearchPopup({
+        show: true,
+        type: "success",
+        message: isLast
+          ? "SUCCESS! You completed all missions."
+          : "SUCCESS! Mission complete. New objective received.",
+      });
+      if (!isLast) {
+        setPendingMissionAdvance(true);
+      }
+    } else {
+      setSearchPopup({
+        show: true,
+        type: "failure",
+        message: `FAIL! You are ${Math.round(
+          distance
+        )}m away from the target. Need to be within ${allowedDiff}m.`,
+      });
+    }
+  }, [
+    currentLocation,
+    curTarget,
+    allowedDiff,
+    currentMissionIndex,
+    missionData,
+    updateLocation,
+  ]);
+
+  /**
+   * Handle choice selection
+   */
+  const handleChoiceSelect = useCallback(
+    (choice: Choice) => {
+      addChoice(choice.id);
+
+      if (choice.givesItem) {
+        addItem(choice.givesItem);
+      }
+
+      setShowChoiceModal(false);
+      setPendingChoices([]);
+
+      let nextIndex: number | null = null;
+
+      if (choice.nextMissionKey && missionData) {
+        const foundIndex = missionData.missions.findIndex(
+          (m) => m.key === choice.nextMissionKey
+        );
+        if (foundIndex !== -1) {
+          nextIndex = foundIndex;
+          setCurrentMissionIndex(foundIndex);
+        }
+      } else {
+        const next = currentMissionIndex + 1;
+        if (next < (missionData?.missions.length ?? 0)) {
+          nextIndex = next;
+          setCurrentMissionIndex(next);
+        }
+      }
+
+      const actionMessage = generateChoiceActionMessage(choice);
+      setChoiceActionMessage(actionMessage);
+      setShowChoiceActionModal(true);
+
+      setTimeout(() => {
+        setShowChoiceActionModal(false);
+        if (nextIndex !== null) {
+          setIsOpenModal(true);
+        }
+      }, 1500);
+    },
+    [
+      currentMissionIndex,
+      missionData,
+      addChoice,
+      addItem,
+      setCurrentMissionIndex,
+      generateChoiceActionMessage,
+    ]
+  );
+
+  /**
+   * Handle item usage
+   */
+  const handleUseItem = useCallback(
+    (item: Item) => {
+      if (!item.usage || !missionData) return;
+
+      if (item.type === "consumable") {
+        removeItem(item.id);
+      }
+
+      switch (item.usage) {
+        case "broadenSearch":
+          if (item.usageData?.searchRadiusBonus) {
+            setTempSearchRadiusBonus(item.usageData.searchRadiusBonus);
+            setSearchPopup({
+              show: true,
+              type: "success",
+              message: `Search radius increased by ${item.usageData.searchRadiusBonus}m!`,
+            });
+            setTimeout(() => setTempSearchRadiusBonus(0), 60000);
+          }
+          break;
+        case "showClue":
+          if (item.usageData?.clueText) {
+            setSearchPopup({
+              show: true,
+              type: "success",
+              message: `🔍 Clue: ${item.usageData.clueText}`,
+            });
+          }
+          break;
+        case "enableChoice":
+          setSearchPopup({
+            show: true,
+            type: "success",
+            message: "Item effect is already active!",
+          });
+          break;
+      }
+
+      setShowBackpackModal(false);
+    },
+    [missionData, removeItem, setTempSearchRadiusBonus]
+  );
+
+  /**
+   * Close search popup
+   */
+  const closePopup = useCallback(() => {
+    setSearchPopup({ show: false, type: null, message: "" });
+
+    if (pendingMissionAdvance) {
+      setPendingMissionAdvance(false);
+      const currentMission = missionData?.missions?.[currentMissionIndex];
+
+      if (currentMission?.givesItem) {
+        addItem(currentMission.givesItem);
+      }
+
+      if (currentMission?.choices && currentMission.choices.length > 0) {
+        const availableChoices = currentMission.choices.filter((choice) => {
+          if (choice.requiresItem) {
+            return playerItems.includes(choice.requiresItem);
+          }
+          const itemThatEnables = missionData?.items.find(
+            (item) =>
+              item.usage === "enableChoice" &&
+              item.usageData?.enablesChoiceId === choice.id
+          );
+          if (itemThatEnables) {
+            return playerItems.includes(itemThatEnables.id);
+          }
+          return true;
+        });
+
+        setPendingChoices(availableChoices);
+        if (availableChoices.length > 0) {
+          setShowChoiceModal(true);
+        }
+      } else {
+        setCurrentMissionIndex(currentMissionIndex + 1);
+        setIsOpenModal(true);
+      }
+    }
+  }, [
+    pendingMissionAdvance,
+    currentMissionIndex,
+    missionData,
+    playerItems,
+    addItem,
+    setCurrentMissionIndex,
+  ]);
+
+  // Render mission content with HTML support
+  const renderMissionContent = () => {
+    const mission = missionData?.missions?.[currentMissionIndex];
+    if (!mission) return null;
+
+    // Simple HTML to text conversion for React Native
+    const content = mission.content
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<b>/gi, "")
+      .replace(/<\/b>/gi, "")
+      .replace(/<[^>]*>/g, "");
+
+    return (
+      <View>
+        <Text className="text-xl font-semibold text-white mb-3">
+          {mission.name}
+        </Text>
+        <Text className="text-map-white leading-6">{content}</Text>
+        {mission.puzzleNote && (
+          <View className="mt-4 p-3 rounded border border-yellow-500 bg-yellow-900/20">
+            <Text className="text-yellow-300 text-sm font-semibold mb-1">
+              🔍 Puzzle Hint:
+            </Text>
+            <Text className="text-yellow-200 text-sm italic">
+              {mission.puzzleNote}
+            </Text>
+          </View>
+        )}
+        <Text className="mt-4 text-sm text-map-white/70">
+          Mission {currentMissionIndex + 1} of {missionData?.missions.length}
+        </Text>
+      </View>
+    );
+  };
+
+  return (
+    <SafeAreaView className="flex-1 bg-map-blue" edges={["top"]}>
+      {/* Mission Modal */}
+      <MissionModal isOpen={isOpenModal} onClose={() => setIsOpenModal(false)}>
+        {isLoadingMissions ? (
+          <View className="items-center justify-center p-4">
+            <ActivityIndicator color="#60a5fa" />
+            <Text className="ml-2 text-blue-200 mt-2">Loading mission...</Text>
+          </View>
+        ) : missionError ? (
+          <View className="p-4">
+            <Text className="text-red-200">
+              Error loading mission: {missionError}
+            </Text>
+          </View>
+        ) : missionData?.missions?.[currentMissionIndex] ? (
+          renderMissionContent()
+        ) : (
+          <View className="p-4">
+            <Text className="text-gray-300">No mission data available</Text>
+          </View>
+        )}
+      </MissionModal>
+
+      {/* Search Result Modal */}
+      <SearchResultModal
+        isOpen={searchPopup.show}
+        type={searchPopup.type}
+        message={searchPopup.message}
+        onClose={closePopup}
+      />
+
+      {/* Choice Modal */}
+      <ChoiceModal
+        isOpen={showChoiceModal}
+        choices={pendingChoices}
+        onChoiceSelect={handleChoiceSelect}
+        title="Choose Your Path"
+      />
+
+      {/* Choice Action Modal */}
+      <ChoiceActionModal
+        isOpen={showChoiceActionModal}
+        message={choiceActionMessage}
+      />
+
+      {/* Backpack Modal */}
+      <BackpackModal
+        isOpen={showBackpackModal}
+        items={availableItems}
+        onClose={() => setShowBackpackModal(false)}
+        onUseItem={handleUseItem}
+      />
+
+      {/* Loading Modals */}
+      <LoadingModal isOpen={isSearching} message="Searching the area..." />
+      <LoadingModal
+        isOpen={isUpdating}
+        message="Updating your current location..."
+      />
+
+      {/* Header */}
+      <View className="px-4 pt-2 pb-3">
+        <Text className="font-handwriting text-4xl font-bold text-center text-map-white">
+          Mapventure
+        </Text>
+      </View>
+
+      {/* Map Container */}
+      <View className="flex-1 px-4 pb-24">
+        <Map
+          currentLocation={currentLocation}
+          showRadiusCircle={showRadiusCircle}
+          allowedDiff={allowedDiff}
+        />
+      </View>
+
+      {/* Action Buttons */}
+      <View className="absolute bottom-0 left-0 right-0 px-4 pb-8 pt-4 bg-map-blue">
+        <SafeAreaView edges={["bottom"]}>
+          <View className="flex-row justify-between gap-2">
+            <Button onPress={() => setIsOpenModal(true)}>
+              <FileText size={20} color="#f2e5d5" />
+            </Button>
+
+            <Button onPress={() => setShowBackpackModal(true)}>
+              <Briefcase size={20} color="#f2e5d5" />
+            </Button>
+
+            <Button onPress={checkPosition} disabled={isSearching}>
+              {isSearching ? (
+                <Loader size={20} color="#f2e5d5" />
+              ) : (
+                <ScanSearch size={20} color="#f2e5d5" />
+              )}
+            </Button>
+
+            <Button onPress={updateLocation} disabled={isUpdating}>
+              {isUpdating ? (
+                <Loader size={20} color="#f2e5d5" />
+              ) : (
+                <MapPin size={20} color="#f2e5d5" />
+              )}
+            </Button>
+
+            <Button onPress={() => setShowRadiusCircle(!showRadiusCircle)}>
+              <Radar
+                size={20}
+                color={showRadiusCircle ? "#60a5fa" : "#f2e5d5"}
+              />
+            </Button>
+          </View>
+        </SafeAreaView>
+      </View>
+    </SafeAreaView>
+  );
+}
