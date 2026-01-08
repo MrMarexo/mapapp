@@ -1,36 +1,126 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Mapventure
 
-## Getting Started
+An interactive map-based adventure game where players explore real-world locations to complete missions.
 
-First, run the development server:
+## Architecture
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+This is a monorepo containing:
+
+- **`/mobile`** - React Native (Expo) mobile app
+- **`/backend`** - Node.js REST API with Express and Prisma
+
+```
+┌─────────────────┐     ┌─────────────────┐     ┌─────────────────┐
+│   Mobile App    │────▶│   Backend API   │────▶│   PostgreSQL    │
+│  (Expo + RN)    │     │  (Express + TS) │     │   (Docker)      │
+└─────────────────┘     └─────────────────┘     └─────────────────┘
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Quick Start
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Prerequisites
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- Node.js 18+
+- Docker (for PostgreSQL)
+- Expo CLI (`npm install -g expo-cli`)
 
-## Learn More
+### 1. Clone and Install
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+git clone <repository-url>
+cd mapventure
+npm install
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### 2. Start the Database
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+npm run db:up
+```
 
-## Deploy on Vercel
+### 3. Set Up Backend
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Create `backend/.env`:
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+DATABASE_URL="postgresql://mapventure:mapventure_secret@localhost:5432/mapventure?schema=public"
+JWT_SECRET="your-super-secret-jwt-key-change-in-production"
+JWT_EXPIRES_IN="7d"
+PORT=3001
+NODE_ENV=development
+```
+
+Run migrations and seed:
+
+```bash
+npm run db:migrate
+npm run db:seed
+```
+
+### 4. Start Backend
+
+```bash
+npm run dev:backend
+```
+
+### 5. Start Mobile App
+
+In a new terminal:
+
+```bash
+npm run dev:mobile
+```
+
+Then press `i` for iOS Simulator or `a` for Android Emulator.
+
+## Project Scripts
+
+| Script                | Description                     |
+| --------------------- | ------------------------------- |
+| `npm run dev:backend` | Start backend in dev mode       |
+| `npm run dev:mobile`  | Start Expo dev server           |
+| `npm run db:up`       | Start PostgreSQL container      |
+| `npm run db:down`     | Stop PostgreSQL container       |
+| `npm run db:migrate`  | Run Prisma migrations           |
+| `npm run db:seed`     | Seed database with mission data |
+| `npm run db:studio`   | Open Prisma Studio              |
+
+## Game Features
+
+- **Mission System**: Story-driven missions with locations to discover
+- **Choice System**: Branching narrative based on player decisions
+- **Inventory**: Collect and use items to aid your adventure
+- **Real-world Exploration**: Use GPS to verify you've reached locations
+- **Progress Sync**: Game progress saved to backend
+
+## Tech Stack
+
+### Mobile
+
+- React Native with Expo
+- Expo Router for navigation
+- NativeWind (Tailwind CSS)
+- @rnmapbox/maps for maps
+- expo-location for GPS
+- Zustand for state management
+- expo-secure-store for auth tokens
+
+### Backend
+
+- Express.js with TypeScript
+- Prisma ORM
+- PostgreSQL database
+- JWT authentication
+- Zod validation
+
+## API Documentation
+
+See [backend/README.md](backend/README.md) for API endpoints.
+
+## Mobile App Documentation
+
+See [mobile/README.md](mobile/README.md) for mobile setup details.
+
+## License
+
+MIT

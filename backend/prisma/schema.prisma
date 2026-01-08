@@ -1,0 +1,60 @@
+// Prisma schema for Mapventure
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String        @id @default(uuid())
+  email        String        @unique
+  passwordHash String
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  gameProgress GameProgress?
+}
+
+model GameProgress {
+  id                  String   @id @default(uuid())
+  userId              String   @unique
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  currentMissionIndex Int      @default(0)
+  playerItems         String[] @default([])
+  playerChoices       String[] @default([])
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+}
+
+model Mission {
+  id             Int     @id @default(autoincrement())
+  key            String  @unique
+  name           String
+  lng            Float
+  lat            Float
+  initialZoom    Float   @default(17.5)
+  content        String
+  puzzleNote     String?
+  choices        Json?
+  requiresChoice Boolean @default(false)
+  givesItem      String?
+  sortOrder      Int     @default(0)
+}
+
+model Item {
+  id          String  @id
+  name        String
+  description String
+  type        String  // "consumable" | "permanent"
+  usage       String? // "broadenSearch" | "showClue" | "enableChoice"
+  usageData   Json?
+}
+
+model GameConfig {
+  id               Int   @id @default(1)
+  allowedDiffMeters Int  @default(150)
+}
+
