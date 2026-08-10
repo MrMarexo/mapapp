@@ -43,10 +43,10 @@ npm run db:up
 Create `backend/.env`:
 
 ```bash
-DATABASE_URL="postgresql://mapventure:mapventure_secret@localhost:5432/mapventure?schema=public"
+DATABASE_URL="postgresql://mapventure:mapventure_secret@localhost:5433/mapventure?schema=public"
 JWT_SECRET="your-super-secret-jwt-key-change-in-production"
 JWT_EXPIRES_IN="7d"
-PORT=3001
+PORT=3002
 NODE_ENV=development
 ```
 

@@ -5,13 +5,20 @@
  * In production, change this to your deployed backend URL
  */
 
-// Your local machine IP - update this if your IP changes
-const LOCAL_IP = "10.0.1.31";
+/**
+ * Host serving the dev backend.
+ *
+ * Machine-specific, so it lives in mobile/.env rather than in source:
+ *   EXPO_PUBLIC_DEV_API_HOST=192.168.0.239
+ *
+ * The iOS Simulator reaches the host machine on localhost (the default), but
+ * the Android emulator needs 10.0.2.2 and a physical device needs your
+ * machine's LAN IP - which changes whenever the network does.
+ */
+const DEV_API_HOST = process.env.EXPO_PUBLIC_DEV_API_HOST ?? "localhost";
 
-// For iOS Simulator: localhost works
-// For Expo Go / physical device: use your machine's IP
 const DEV_API_URL = __DEV__
-  ? `http://${LOCAL_IP}:3001`
+  ? `http://${DEV_API_HOST}:3002`
   : "https://your-production-api.com";
 
 /**

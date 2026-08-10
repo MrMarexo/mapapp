@@ -22,7 +22,7 @@ JWT_SECRET="your-super-secret-jwt-key-change-in-production"
 JWT_EXPIRES_IN="7d"
 
 # Server
-PORT=3001
+PORT=3002
 NODE_ENV=development
 ```
 

@@ -30,9 +30,9 @@ npm install
 
 Edit `services/config.ts` to point to your backend:
 
-- **iOS Simulator**: `http://localhost:3001`
-- **Android Emulator**: `http://10.0.2.2:3001`
-- **Physical Device**: Use your computer's local IP (e.g., `http://192.168.1.100:3001`)
+- **iOS Simulator**: `http://localhost:3002`
+- **Android Emulator**: `http://10.0.2.2:3002`
+- **Physical Device**: Use your computer's local IP (e.g., `http://192.168.1.100:3002`)
 
 ### 3. Configure Mapbox
 
