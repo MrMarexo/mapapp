@@ -1,11 +1,12 @@
 import { ReactNode } from "react";
-import { View, Text, ScrollView, TouchableOpacity } from "react-native";
+import { View, Text, ScrollView } from "react-native";
 import {
   SafeAreaView,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
-import { FileText, X } from "lucide-react-native";
+import { FileText } from "lucide-react-native";
 import { ModalWrapper } from "./ModalWrapper";
+import { ModalHeader } from "./ModalHeader";
 import { Button } from "../Button";
 
 interface MissionModalProps {
@@ -30,32 +31,23 @@ export function MissionModal({
     <ModalWrapper isOpen={isOpen} onClose={onClose}>
       <SafeAreaView className="flex-1 bg-map-blue" edges={["bottom"]}>
         <View className="flex-1" style={{ paddingTop: insets.top + 8 }}>
-          {/* Header */}
-          <View className="flex-row items-center justify-between px-4 pt-2 pb-4 border-b border-map-white/20">
-            <View className="flex-row items-center gap-2">
-              <FileText size={24} color="#f2e5d5" />
-              <Text className="text-2xl font-semibold text-white">Mission</Text>
-            </View>
-            <TouchableOpacity onPress={onClose} hitSlop={8}>
-              <X size={24} color="#9ca3af" />
-            </TouchableOpacity>
-          </View>
+          <ModalHeader
+            icon={<FileText size={24} color="#f2e5d5" />}
+            title="Mission"
+            onClose={onClose}
+          />
 
-          {/* Mission Name */}
-          {missionName && (
-            <View className="px-4 pt-4 pb-2">
-              <Text className="text-xl font-semibold text-white">
-                {missionName}
-              </Text>
-            </View>
-          )}
-
-          {/* Content */}
+          {/* Content - the mission name scrolls with it, and shares its padding */}
           <ScrollView
             className="flex-1"
             contentContainerStyle={{ padding: 24, paddingBottom: 16 }}
             showsVerticalScrollIndicator={false}
           >
+            {missionName && (
+              <Text className="text-xl font-semibold text-white mb-3">
+                {missionName}
+              </Text>
+            )}
             {children}
           </ScrollView>
 

@@ -17,12 +17,15 @@ const DEV_API_URL = __DEV__
 /**
  * MapTiler API Key
  *
- * Get your free API key at: https://cloud.maptiler.com/account/keys/
+ * Set EXPO_PUBLIC_MAPTILER_API_KEY in mobile/.env - see mobile/.env.example.
+ * Get a free key at: https://cloud.maptiler.com/account/keys/
  * Free tier includes 100,000 requests/month - plenty for development!
  *
- * Replace this demo key with your own for production use.
+ * Note: Expo inlines EXPO_PUBLIC_* values into the JS bundle, so this key is
+ * still readable in a shipped build. Restrict it to the app's bundle IDs in the
+ * MapTiler dashboard rather than relying on it staying secret.
  */
-const MAPTILER_API_KEY = "T4VYdBLiuumvbK4W2qGU";
+const MAPTILER_API_KEY = process.env.EXPO_PUBLIC_MAPTILER_API_KEY ?? "";
 
 /**
  * Available MapTiler Styles (all include buildings, POIs, terrain):
@@ -34,18 +37,26 @@ const MAPTILER_API_KEY = "T4VYdBLiuumvbK4W2qGU";
  * - satellite        : Satellite imagery
  * - hybrid           : Satellite + labels
  */
-const MAPTILER_STYLE = "toner-v2"; // Dark theme matches your app
-// const MAPTILER_STYLE = "streets-v2-dark"; // Dark theme matches your app
+const MAPTILER_STYLE = "streets-v2-dark"; // Dark theme matches the app palette
+
+// Keyless fallback, so the map still renders when no MapTiler key is set.
+// Less detailed than MapTiler and light rather than dark.
+const OPENFREEMAP_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
+
+if (__DEV__ && !MAPTILER_API_KEY) {
+  console.warn(
+    "EXPO_PUBLIC_MAPTILER_API_KEY is not set - falling back to OpenFreeMap. " +
+      "Copy mobile/.env.example to mobile/.env and add your key."
+  );
+}
 
 export const CONFIG = {
   API_BASE_URL: `${DEV_API_URL}/api`,
 
-  // MapLibre style URL
-  // Option 1: MapTiler (detailed maps with buildings, POIs - requires free API key)
-  MAP_STYLE_URL: `https://api.maptiler.com/maps/${MAPTILER_STYLE}/style.json?key=${MAPTILER_API_KEY}`,
-
-  // Option 2: OpenFreeMap (free, no API key, but less detailed)
-  // MAP_STYLE_URL: 'https://tiles.openfreemap.org/styles/liberty',
+  // MapLibre style URL: MapTiler when a key is configured, OpenFreeMap otherwise
+  MAP_STYLE_URL: MAPTILER_API_KEY
+    ? `https://api.maptiler.com/maps/${MAPTILER_STYLE}/style.json?key=${MAPTILER_API_KEY}`
+    : OPENFREEMAP_STYLE_URL,
 
   // Map defaults
   DEFAULT_CENTER: {

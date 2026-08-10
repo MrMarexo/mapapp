@@ -1,4 +1,13 @@
-import { useEffect, useRef, useCallback, useMemo, useState } from "react";
+import {
+  Component,
+  useEffect,
+  useRef,
+  useCallback,
+  useMemo,
+  useState,
+  type ErrorInfo,
+  type ReactNode,
+} from "react";
 import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import { CONFIG } from "@/services/config";
 
@@ -74,6 +83,36 @@ function PlaceholderMap({
   );
 }
 
+interface MapErrorBoundaryProps {
+  fallback: ReactNode;
+  children: ReactNode;
+}
+
+/**
+ * Catches render errors thrown by the MapLibre subtree.
+ *
+ * A try/catch around the JSX cannot do this: it only wraps element *creation*,
+ * while children and the native view render after the return.
+ */
+class MapErrorBoundary extends Component<
+  MapErrorBoundaryProps,
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error("Map render error:", error, info.componentStack);
+  }
+
+  render() {
+    return this.state.hasError ? this.props.fallback : this.props.children;
+  }
+}
+
 /**
  * MapLibre map component for React Native
  * Falls back to placeholder in Expo Go
@@ -91,17 +130,6 @@ export function Map({
 
   const MIN_ZOOM = 7;
   const MAX_ZOOM = 18;
-
-  // If MapLibre isn't available or errored, show placeholder
-  if (!isMapLibreAvailable || !MapLibreGL || mapError) {
-    return (
-      <PlaceholderMap
-        currentLocation={currentLocation}
-        showRadiusCircle={showRadiusCircle}
-        allowedDiff={allowedDiff}
-      />
-    );
-  }
 
   // Default center (Brno, Czech Republic)
   const defaultCenter: [number, number] = [
@@ -183,8 +211,23 @@ export function Map({
     }
   }, [currentLocation?.latitude, currentLocation?.longitude]);
 
-  try {
-    return (
+  const placeholder = (
+    <PlaceholderMap
+      currentLocation={currentLocation}
+      showRadiusCircle={showRadiusCircle}
+      allowedDiff={allowedDiff}
+    />
+  );
+
+  // Placeholder when MapLibre is missing (Expo Go) or the style failed to load.
+  // Must come after every hook above, so the hook count stays stable when
+  // `mapError` flips.
+  if (!isMapLibreAvailable || !MapLibreGL || mapError) {
+    return placeholder;
+  }
+
+  return (
+    <MapErrorBoundary fallback={placeholder}>
       <View style={styles.container}>
         <MapLibreGL.MapView
           ref={mapRef}
@@ -195,6 +238,10 @@ export function Map({
           zoomEnabled
           compassEnabled
           onDidFinishLoadingMap={onMapReady}
+          onDidFailLoadingMap={() => {
+            console.error("Map style failed to load:", CONFIG.MAP_STYLE_URL);
+            setMapError(true);
+          }}
           onRegionDidChange={(feature) => {
             if (feature?.properties?.zoomLevel) {
               setCurrentZoom(feature.properties.zoomLevel);
@@ -298,18 +345,8 @@ export function Map({
           )}
         </View>
       </View>
-    );
-  } catch (error) {
-    console.error("Map render error:", error);
-    setMapError(true);
-    return (
-      <PlaceholderMap
-        currentLocation={currentLocation}
-        showRadiusCircle={showRadiusCircle}
-        allowedDiff={allowedDiff}
-      />
-    );
-  }
+    </MapErrorBoundary>
+  );
 }
 
 const styles = StyleSheet.create({

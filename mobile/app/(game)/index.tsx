@@ -70,14 +70,19 @@ export default function GameScreen() {
   const baseAllowedDiff = missionData?.allowedDiffMeters ?? 150;
   const allowedDiff = baseAllowedDiff + tempSearchRadiusBonus;
 
+  // The mission currently being played - single source for every lookup below
+  const currentMission = missionData?.missions?.[currentMissionIndex];
+
   // Current target coordinates
   const curTarget = useMemo(() => {
-    const mission = missionData?.missions?.[currentMissionIndex];
-    if (mission) {
-      return { latitude: mission.lat, longitude: mission.lng };
+    if (currentMission) {
+      return {
+        latitude: currentMission.lat,
+        longitude: currentMission.lng,
+      };
     }
     return { latitude: 49.20503503574543, longitude: 16.620570086508447 };
-  }, [missionData, currentMissionIndex]);
+  }, [currentMission]);
 
   // Get available items from player inventory
   const availableItems = useMemo(() => {
@@ -306,7 +311,6 @@ export default function GameScreen() {
 
     if (pendingMissionAdvance) {
       setPendingMissionAdvance(false);
-      const currentMission = missionData?.missions?.[currentMissionIndex];
 
       if (currentMission?.givesItem) {
         addItem(currentMission.givesItem);
@@ -340,6 +344,7 @@ export default function GameScreen() {
   }, [
     pendingMissionAdvance,
     currentMissionIndex,
+    currentMission,
     missionData,
     playerItems,
     addItem,
@@ -348,7 +353,7 @@ export default function GameScreen() {
 
   // Render mission content with HTML support
   const renderMissionContent = () => {
-    const mission = missionData?.missions?.[currentMissionIndex];
+    const mission = currentMission;
     if (!mission) return null;
 
     // Simple HTML to text conversion for React Native
@@ -384,7 +389,7 @@ export default function GameScreen() {
       <MissionModal
         isOpen={isOpenModal}
         onClose={() => setIsOpenModal(false)}
-        missionName={missionData?.missions?.[currentMissionIndex]?.name}
+        missionName={currentMission?.name}
       >
         {isLoadingMissions ? (
           <View className="items-center justify-center p-4">
@@ -397,7 +402,7 @@ export default function GameScreen() {
               Error loading mission: {missionError}
             </Text>
           </View>
-        ) : missionData?.missions?.[currentMissionIndex] ? (
+        ) : currentMission ? (
           renderMissionContent()
         ) : (
           <View className="p-4">
@@ -447,8 +452,11 @@ export default function GameScreen() {
       <Drawer isOpen={showDrawer} onClose={() => setShowDrawer(false)} />
 
       {/* Header */}
-      <View className="px-4 pt-2 pb-3 relative flex-row items-center justify-between">
-        <Text className="pl-4 font-handwriting text-4xl font-bold text-start text-map-white">
+      <View className="px-4 pt-2 pb-3 flex-row items-center justify-between">
+        <Text
+          numberOfLines={1}
+          className="flex-1 pl-4 font-handwriting text-4xl font-bold text-map-white"
+        >
           Mapventure
         </Text>
         <TouchableOpacity onPress={() => setShowDrawer(true)} hitSlop={8}>
@@ -457,7 +465,7 @@ export default function GameScreen() {
       </View>
 
       {/* Map Container */}
-      <View className="flex-1 px-4 pb-24">
+      <View className="flex-1 px-4 pb-4">
         <Map
           currentLocation={currentLocation}
           showRadiusCircle={showRadiusCircle}
@@ -465,8 +473,10 @@ export default function GameScreen() {
         />
       </View>
 
-      {/* Action Buttons */}
-      <View className="absolute bottom-0 left-0 right-0 px-4 pb-8 pt-4 bg-map-blue">
+      {/* Action Buttons - in normal flow, so the opaque bar can never overlap
+          the map's bottom edge (where MapLibre draws logo + attribution)
+          regardless of the device's safe-area inset. */}
+      <View className="px-4 pb-2 pt-2 bg-map-blue">
         <SafeAreaView edges={["bottom"]}>
           <View className="flex-row justify-between gap-2">
             <Button onPress={() => setIsOpenModal(true)}>
