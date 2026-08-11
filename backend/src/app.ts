@@ -1,8 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import { authRouter } from './routes/auth.js';
-import { missionsRouter } from './routes/missions.js';
-import { progressRouter } from './routes/progress.js';
+import { storiesRouter } from './routes/stories.js';
 import { errorHandler } from './middleware/errorHandler.js';
 
 /**
@@ -19,8 +18,7 @@ export function createApp() {
   });
 
   app.use('/api/auth', authRouter);
-  app.use('/api/missions', missionsRouter);
-  app.use('/api/progress', progressRouter);
+  app.use('/api/stories', storiesRouter);
 
   app.use(errorHandler);
 
