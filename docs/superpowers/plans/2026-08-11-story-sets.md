@@ -328,17 +328,35 @@ model GameProgress {
 
 - [ ] **Step 2: Reset both databases and regenerate the client**
 
-The old migration no longer matches; discard migration history and start fresh.
+The old migration no longer matches. Discard migration history and start fresh.
+
+Every command here must be non-interactive. `prisma migrate dev` against a
+populated database with an empty migrations directory detects drift and **prompts
+for confirmation**, which hangs a non-interactive shell — so reset first, then
+create the migration against a clean database.
 
 ```bash
 cd backend
 rm -rf prisma/migrations
+
+# 1. Wipe the dev database (no migrations exist yet, so this only drops).
+npx prisma migrate reset --force --skip-seed --skip-generate
+
+# 2. Create and apply the new migration against the now-clean dev database.
 npx prisma migrate dev --name story_sets
-npx dotenv -e .env.test -- npx prisma db push --skip-generate || \
-  DATABASE_URL="postgresql://mapventure:mapventure_secret@localhost:5433/mapventure_test?schema=public" npx prisma db push --skip-generate
+
+# 3. Apply the same migration to the test database.
+DATABASE_URL="postgresql://mapventure:mapventure_secret@localhost:5433/mapventure_test?schema=public" \
+  npx prisma migrate deploy
 ```
 
-Expected: a new migration is created and applied to `mapventure`, and the schema is pushed to `mapventure_test`.
+Expected: step 2 prints `Your database is now in sync with your schema` and
+creates `prisma/migrations/<timestamp>_story_sets/`; step 3 prints
+`1 migration found` and applies it.
+
+If step 1 fails because the database is unreachable, start it first with
+`npm run db:up` from the repo root and wait for `mapventure-db` to report
+healthy.
 
 - [ ] **Step 3: Create `backend/tests/helpers/db.ts`**
 
