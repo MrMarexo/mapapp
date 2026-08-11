@@ -10,6 +10,11 @@ import { CONFIG } from "./config";
 // API base URL from config
 const API_BASE_URL = CONFIG.API_BASE_URL;
 
+// SecureStore key the auth token is stored under. Must match the key
+// mobile/stores/authStore.ts writes on login/register (kept as a separate
+// literal there - see the report for task 13).
+const TOKEN_KEY = "mapventure_token";
+
 /**
  * API Error with validation details
  */
@@ -59,7 +64,24 @@ export class ApiError extends Error {
  * Get stored authentication token
  */
 async function getToken(): Promise<string | null> {
-  return SecureStore.getItemAsync("mapventure_token");
+  return SecureStore.getItemAsync(TOKEN_KEY);
+}
+
+/**
+ * Callback invoked when the server reports the current token is no longer
+ * valid (HTTP 401). Registered by the app root so that api.ts never needs to
+ * import a store or the router directly - importing authStore here would
+ * create a circular import, since authStore already imports authApi from
+ * this file.
+ */
+let unauthorizedHandler: (() => void) | null = null;
+
+/**
+ * Register (or clear, by passing null) the handler invoked on a 401
+ * response. Intended to be called once from the app root.
+ */
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler;
 }
 
 /**
@@ -94,6 +116,14 @@ export async function fetchWithAuth<T>(
     const data = await response.json();
 
     if (!response.ok) {
+      // The token is stale or invalid - clear it and let the app react
+      // (e.g. send the player back to login), then fall through to throw
+      // below so the caller still sees this request as failed.
+      if (response.status === 401) {
+        await SecureStore.deleteItemAsync(TOKEN_KEY);
+        unauthorizedHandler?.();
+      }
+
       // Parse validation errors if present
       if (data.details) {
         const fieldErrors = data.details.fieldErrors || {};

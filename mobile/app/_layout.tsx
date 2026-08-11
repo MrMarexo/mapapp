@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useAuthStore } from '@/stores/authStore';
+import { setUnauthorizedHandler } from '@/services/api';
 
 import '../global.css';
 
@@ -16,7 +17,7 @@ SplashScreen.preventAutoHideAsync();
  * Handles authentication state and navigation
  */
 export default function RootLayout() {
-  const { initialize, isLoading, isAuthenticated } = useAuthStore();
+  const { initialize, isLoading, isAuthenticated, logout } = useAuthStore();
   const [isReady, setIsReady] = useState(false);
   const rootNavigationState = useRootNavigationState();
 
@@ -31,6 +32,19 @@ export default function RootLayout() {
 
     prepare();
   }, [initialize]);
+
+  // Register a single, app-wide handler for a stale/invalid token (401).
+  // api.ts cannot import the store or router directly (that would create a
+  // circular import with authStore, which already imports authApi from
+  // api.ts), so it calls back through this registered handler instead.
+  useEffect(() => {
+    setUnauthorizedHandler(async () => {
+      await logout();
+      router.replace('/(auth)/login');
+    });
+
+    return () => setUnauthorizedHandler(null);
+  }, [logout]);
 
   // Handle navigation after layout is mounted
   useEffect(() => {

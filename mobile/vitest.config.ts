@@ -5,8 +5,11 @@ export default defineConfig({
   resolve: {
     alias: { '@': path.resolve(__dirname, '.') },
   },
+  define: {
+    __DEV__: 'true',
+  },
   test: {
     environment: 'node',
-    include: ['utils/**/*.test.ts'],
+    include: ['utils/**/*.test.ts', 'services/**/*.test.ts'],
   },
 });
