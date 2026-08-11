@@ -16,7 +16,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-import { X, User, LogIn, LogOut, UserPlus } from "lucide-react-native";
+import { X, User, LogIn, LogOut, UserPlus, BookOpen } from "lucide-react-native";
 import { useAuthStore } from "@/stores/authStore";
 import { router } from "expo-router";
 
@@ -73,6 +73,11 @@ export function Drawer({ isOpen, onClose }: DrawerProps) {
   const handleProfile = () => {
     onClose();
     router.push("/(game)/profile");
+  };
+
+  const handleChangeStory = () => {
+    onClose();
+    router.push("/(stories)");
   };
 
   const handleSignup = () => {
@@ -144,6 +149,11 @@ export function Drawer({ isOpen, onClose }: DrawerProps) {
             <View style={styles.menuSection}>
               {isAuthenticated ? (
                 <>
+                  <DrawerItem
+                    icon={<BookOpen size={20} color="#f2e5d5" />}
+                    label="Change story"
+                    onPress={handleChangeStory}
+                  />
                   <DrawerItem
                     icon={<User size={20} color="#f2e5d5" />}
                     label="Profile"

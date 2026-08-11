@@ -38,7 +38,7 @@ export default function RootLayout() {
     
     // Navigation is ready, redirect based on auth state
     if (isAuthenticated) {
-      router.replace('/(game)');
+      router.replace('/(stories)');
     }
   }, [isReady, isAuthenticated, rootNavigationState?.key]);
 
@@ -60,6 +60,7 @@ export default function RootLayout() {
           }}
         >
           <Stack.Screen name="(auth)" />
+          <Stack.Screen name="(stories)" />
           <Stack.Screen name="(game)" />
         </Stack>
       )}

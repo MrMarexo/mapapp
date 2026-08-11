@@ -8,7 +8,7 @@ export default function Index() {
   const { isAuthenticated } = useAuthStore();
 
   if (isAuthenticated) {
-    return <Redirect href="/(game)" />;
+    return <Redirect href="/(stories)" />;
   }
 
   return <Redirect href="/(auth)/login" />;
