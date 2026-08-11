@@ -1,0 +1,82 @@
+import { create } from "zustand";
+import * as SecureStore from "expo-secure-store";
+import { storiesApi } from "@/services/api";
+import {
+  pickNearestStoryKey,
+  resolveSelectedStoryKey,
+  type Coordinates,
+} from "@/utils/geo";
+import type { StorySummary } from "@/types";
+
+const SELECTED_STORY_KEY = "mapventure_selected_story";
+
+interface StoryState {
+  stories: StorySummary[];
+  isLoading: boolean;
+  error: string | null;
+  selectedStoryKey: string | null;
+  nearestStoryKey: string | null;
+}
+
+interface StoryActions {
+  fetchStories: () => Promise<void>;
+  selectStory: (key: string) => Promise<void>;
+  clearSelection: () => Promise<void>;
+  restoreSelection: () => Promise<string | null>;
+  computeNearest: (location: Coordinates | null) => void;
+}
+
+/**
+ * Owns the story catalogue and which story the player is in. Play state for the
+ * selected story lives in gameStore.
+ */
+export const useStoryStore = create<StoryState & StoryActions>((set, get) => ({
+  stories: [],
+  isLoading: false,
+  error: null,
+  selectedStoryKey: null,
+  nearestStoryKey: null,
+
+  fetchStories: async () => {
+    set({ isLoading: true, error: null });
+    try {
+      const stories = await storiesApi.list();
+      set({ stories, isLoading: false });
+    } catch (error) {
+      set({
+        error: error instanceof Error ? error.message : "Failed to load stories",
+        isLoading: false,
+      });
+    }
+  },
+
+  selectStory: async (key: string) => {
+    set({ selectedStoryKey: key });
+    await SecureStore.setItemAsync(SELECTED_STORY_KEY, key);
+  },
+
+  clearSelection: async () => {
+    set({ selectedStoryKey: null });
+    await SecureStore.deleteItemAsync(SELECTED_STORY_KEY);
+  },
+
+  /**
+   * Restores the persisted story, discarding it when it is no longer in the
+   * catalogue. Call after fetchStories.
+   */
+  restoreSelection: async () => {
+    const stored = await SecureStore.getItemAsync(SELECTED_STORY_KEY);
+    const resolved = resolveSelectedStoryKey(stored, get().stories);
+
+    if (stored && !resolved) {
+      await SecureStore.deleteItemAsync(SELECTED_STORY_KEY);
+    }
+
+    set({ selectedStoryKey: resolved });
+    return resolved;
+  },
+
+  computeNearest: (location: Coordinates | null) => {
+    set({ nearestStoryKey: pickNearestStoryKey(get().stories, location) });
+  },
+}));
