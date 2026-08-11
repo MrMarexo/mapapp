@@ -236,8 +236,15 @@ export default function GameScreen() {
           nextKey = target.key;
         }
       } else {
+        // advanceToNextMission no-ops at the end of the unlocked run, so an
+        // unchanged key means "did not advance" - leave nextKey null so the
+        // mission modal does not reopen on the mission just completed.
+        const keyBefore = useGameStore.getState().currentMissionKey;
         advanceToNextMission();
-        nextKey = useGameStore.getState().currentMissionKey;
+        const keyAfter = useGameStore.getState().currentMissionKey;
+        if (keyAfter !== keyBefore) {
+          nextKey = keyAfter;
+        }
       }
 
       const actionMessage = generateChoiceActionMessage(choice);
@@ -340,8 +347,12 @@ export default function GameScreen() {
           setShowChoiceModal(true);
         }
       } else {
+        // Only surface the next mission if there actually is one
+        const keyBefore = useGameStore.getState().currentMissionKey;
         advanceToNextMission();
-        setIsOpenModal(true);
+        if (useGameStore.getState().currentMissionKey !== keyBefore) {
+          setIsOpenModal(true);
+        }
       }
     }
   }, [
@@ -378,7 +389,9 @@ export default function GameScreen() {
             </Text>
           </View>
         )}
-        <Text className="mt-4 text-sm text-map-white/70">{mission.name}</Text>
+        {story && (
+          <Text className="mt-4 text-sm text-map-white/70">{story.title}</Text>
+        )}
       </View>
     );
   };
