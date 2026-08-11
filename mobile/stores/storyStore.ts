@@ -66,7 +66,18 @@ export const useStoryStore = create<StoryState & StoryActions>((set, get) => ({
    */
   restoreSelection: async () => {
     const stored = await SecureStore.getItemAsync(SELECTED_STORY_KEY);
-    const resolved = resolveSelectedStoryKey(stored, get().stories);
+    const { stories } = get();
+
+    // An empty catalogue is not proof the story was removed — it's usually
+    // fetchStories() having swallowed a network error (offline launch is the
+    // normal case for this app). Bail out without touching the persisted key
+    // so a later successful fetch can still restore it; only compare against
+    // a populated catalogue, where "not found" genuinely means removed.
+    if (stories.length === 0) {
+      return null;
+    }
+
+    const resolved = resolveSelectedStoryKey(stored, stories);
 
     if (stored && !resolved) {
       await SecureStore.deleteItemAsync(SELECTED_STORY_KEY);
