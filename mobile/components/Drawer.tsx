@@ -18,6 +18,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { X, User, LogIn, LogOut, UserPlus, BookOpen } from "lucide-react-native";
 import { useAuthStore } from "@/stores/authStore";
+import { useStoryStore } from "@/stores/storyStore";
 import { router } from "expo-router";
 
 interface DrawerProps {
@@ -32,6 +33,7 @@ export function Drawer({ isOpen, onClose }: DrawerProps) {
   const insets = useSafeAreaInsets();
   const translateX = useSharedValue(300); // Start off-screen to the right
   const { user, isAuthenticated, logout } = useAuthStore();
+  const { clearSelection } = useStoryStore();
 
   useEffect(() => {
     translateX.value = withTiming(isOpen ? 0 : 300, {
@@ -75,7 +77,8 @@ export function Drawer({ isOpen, onClose }: DrawerProps) {
     router.push("/(game)/profile");
   };
 
-  const handleChangeStory = () => {
+  const handleChangeStory = async () => {
+    await clearSelection();
     onClose();
     router.push("/(stories)");
   };

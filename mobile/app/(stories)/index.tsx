@@ -17,13 +17,29 @@ export default function StoryListScreen() {
     error,
     nearestStoryKey,
     fetchStories,
+    restoreSelection,
     computeNearest,
     selectStory,
   } = useStoryStore();
   const { currentLocation } = useLocation();
 
   useEffect(() => {
-    fetchStories();
+    let cancelled = false;
+
+    async function loadAndRestore() {
+      await fetchStories();
+      const restoredKey = await restoreSelection();
+      if (cancelled) return;
+      if (restoredKey) {
+        router.replace(`/(stories)/${restoredKey}`);
+      }
+    }
+
+    loadAndRestore();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
