@@ -116,7 +116,7 @@ function ItemSection({
       <View className="gap-2">
         {items.map((item) => (
           <View
-            key={item.id}
+            key={item.key}
             className="p-4 rounded-lg border border-map-white/30 bg-map-blue/50"
           >
             <View className="flex-row items-start justify-between gap-3">

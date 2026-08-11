@@ -6,7 +6,7 @@ export type ItemType = 'consumable' | 'permanent';
 export type ItemUsage = 'broadenSearch' | 'showClue' | 'enableChoice';
 
 export interface Item {
-  id: string;
+  key: string;
   name: string;
   description: string;
   type: ItemType;
@@ -29,32 +29,62 @@ export interface Choice {
   givesItem?: string;
 }
 
-export interface Mission {
-  id: number;
+export interface StorySummary {
+  key: string;
+  title: string;
+  city: string;
+  blurb: string;
+  centerLat: number;
+  centerLng: number;
+  missionCount: number;
+  freeMissionCount: number;
+  started: boolean;
+  currentMissionKey?: string | null;
+}
+
+/** A locked mission carries only these four fields. */
+export interface LockedMission {
   key: string;
   name: string;
-  lng: number;
+  sortOrder: number;
+  locked: true;
+}
+
+export interface UnlockedMission {
+  key: string;
+  name: string;
+  sortOrder: number;
+  locked: false;
   lat: number;
+  lng: number;
   initialZoom: number;
   content: string;
-  puzzleNote?: string;
-  choices?: Choice[];
-  requiresChoice?: boolean;
-  givesItem?: string;
+  puzzleNote?: string | null;
+  choices?: Choice[] | null;
+  requiresChoice: boolean;
+  givesItem?: string | null;
 }
 
-export interface MissionData {
-  missions: Mission[];
+export type StoryMission = LockedMission | UnlockedMission;
+
+export interface StoryDetail {
+  key: string;
+  title: string;
+  city: string;
+  blurb: string;
+  centerLat: number;
+  centerLng: number;
+  initialZoom: number;
   allowedDiffMeters: number;
   items: Item[];
-  branches?: Record<string, string[]>;
+  missions: StoryMission[];
 }
 
-export interface GameProgress {
-  currentMissionIndex: number;
+export interface StoryProgress {
+  currentMissionKey: string | null;
   playerItems: string[];
   playerChoices: string[];
-  updatedAt?: string;
+  updatedAt?: string | null;
 }
 
 export interface User {

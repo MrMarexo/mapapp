@@ -1,5 +1,10 @@
 import * as SecureStore from "expo-secure-store";
-import type { AuthResponse, MissionData, GameProgress } from "@/types";
+import type {
+  AuthResponse,
+  StorySummary,
+  StoryDetail,
+  StoryProgress,
+} from "@/types";
 import { CONFIG } from "./config";
 
 // API base URL from config
@@ -185,44 +190,39 @@ export const authApi = {
 };
 
 /**
- * Missions API
+ * Stories API
  */
-export const missionsApi = {
-  /**
-   * Get all missions, items, and config
-   */
-  async getAll(): Promise<MissionData> {
-    return fetchWithAuth<MissionData>("/missions");
-  },
-};
-
-/**
- * Progress API
- */
-export const progressApi = {
-  /**
-   * Get user's game progress
-   */
-  async get(): Promise<GameProgress> {
-    return fetchWithAuth<GameProgress>("/progress");
+export const storiesApi = {
+  /** The catalogue. Carries no mission content. */
+  async list(): Promise<StorySummary[]> {
+    return fetchWithAuth<StorySummary[]>("/stories");
   },
 
-  /**
-   * Update game progress
-   */
-  async update(progress: Partial<GameProgress>): Promise<GameProgress> {
-    return fetchWithAuth<GameProgress>("/progress", {
-      method: "PUT",
-      body: JSON.stringify(progress),
-    });
+  /** One story's missions and items. Locked missions arrive as metadata only. */
+  async get(key: string): Promise<StoryDetail> {
+    return fetchWithAuth<StoryDetail>(`/stories/${encodeURIComponent(key)}`);
   },
 
-  /**
-   * Reset game progress
-   */
-  async reset(): Promise<{ message: string }> {
-    return fetchWithAuth("/progress", {
-      method: "DELETE",
-    });
+  async getProgress(key: string): Promise<StoryProgress> {
+    return fetchWithAuth<StoryProgress>(
+      `/stories/${encodeURIComponent(key)}/progress`
+    );
+  },
+
+  async saveProgress(
+    key: string,
+    progress: StoryProgress
+  ): Promise<StoryProgress> {
+    return fetchWithAuth<StoryProgress>(
+      `/stories/${encodeURIComponent(key)}/progress`,
+      {
+        method: "PUT",
+        body: JSON.stringify({
+          currentMissionKey: progress.currentMissionKey,
+          playerItems: progress.playerItems,
+          playerChoices: progress.playerChoices,
+        }),
+      }
+    );
   },
 };
