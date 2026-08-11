@@ -1,6 +1,10 @@
 import { create } from 'zustand';
 import * as SecureStore from 'expo-secure-store';
 import { authApi } from '@/services/api';
+// Imported from their own modules rather than the stores barrel: the barrel
+// re-exports this file, so importing through it would be a circular import.
+import { useGameStore } from '@/stores/gameStore';
+import { useStoryStore } from '@/stores/storyStore';
 
 interface User {
   id: string;
@@ -116,7 +120,12 @@ export const useAuthStore = create<AuthState & AuthActions>((set, get) => ({
   },
 
   /**
-   * Logout and clear stored data
+   * Logout and clear stored data.
+   *
+   * This also drops everything that belongs to the player who is leaving: the
+   * selected story (in memory and on the device) and all play state. Without
+   * that, the next account to sign in on this device is dropped straight into
+   * the previous player's story instead of landing on the story list.
    */
   logout: async () => {
     try {
@@ -127,6 +136,14 @@ export const useAuthStore = create<AuthState & AuthActions>((set, get) => ({
     } catch (error) {
       console.error('Failed to clear secure storage:', error);
     }
+
+    try {
+      await useStoryStore.getState().clearSelection();
+    } catch (error) {
+      console.error('Failed to clear story selection:', error);
+    }
+
+    useGameStore.getState().reset();
 
     set({
       user: null,

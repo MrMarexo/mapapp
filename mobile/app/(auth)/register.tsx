@@ -30,8 +30,8 @@ export default function RegisterScreen() {
   // Navigate after successful registration when navigation is ready
   useEffect(() => {
     if (registerSuccess && rootNavigationState?.key && isAuthenticated) {
-      console.log("[Register] Navigation ready, redirecting to game...");
-      router.replace("/(game)");
+      console.log("[Register] Navigation ready, redirecting to stories...");
+      router.replace("/(stories)");
     }
   }, [registerSuccess, rootNavigationState?.key, isAuthenticated]);
 

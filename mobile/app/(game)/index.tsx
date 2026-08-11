@@ -60,7 +60,11 @@ export default function GameScreen() {
   const [choiceActionMessage, setChoiceActionMessage] = useState("");
   const [showBackpackModal, setShowBackpackModal] = useState(false);
   const [showDrawer, setShowDrawer] = useState(false);
-  const [pendingMissionAdvance, setPendingMissionAdvance] = useState(false);
+  // Set when the player has reached the current mission's target. Completing a
+  // mission always grants its item and offers its choices, whether or not there
+  // is a further unlocked mission to move on to.
+  const [pendingMissionCompletion, setPendingMissionCompletion] =
+    useState(false);
   const [searchPopup, setSearchPopup] = useState<SearchPopupState>({
     show: false,
     type: null,
@@ -179,19 +183,26 @@ export default function GameScreen() {
 
     if (distance <= allowedDiff) {
       const unlocked = story?.missions.filter((m) => !m.locked) ?? [];
-      const isLast =
+      // "Last unlocked" is not the same as "last in the story": for a player
+      // without the full game it is the paywall boundary, and saying they
+      // finished the story there would be untrue.
+      const isLastUnlocked =
         unlocked.length > 0 &&
         unlocked[unlocked.length - 1].key === currentMissionKey;
-      setSearchPopup({
-        show: true,
-        type: "success",
-        message: isLast
-          ? "SUCCESS! You completed all missions."
-          : "SUCCESS! Mission complete. New objective received.",
-      });
-      if (!isLast) {
-        setPendingMissionAdvance(true);
+      const hasLockedMissions = story?.missions.some((m) => m.locked) ?? false;
+
+      let message: string;
+      if (!isLastUnlocked) {
+        message = "SUCCESS! Mission complete. New objective received.";
+      } else if (hasLockedMissions) {
+        message =
+          "SUCCESS! Mission complete. That was the last of this story's free missions - the rest of it is still there whenever you want it.";
+      } else {
+        message = "SUCCESS! You completed all missions.";
       }
+
+      setSearchPopup({ show: true, type: "success", message });
+      setPendingMissionCompletion(true);
     } else {
       setSearchPopup({
         show: true,
@@ -319,44 +330,49 @@ export default function GameScreen() {
   const closePopup = useCallback(() => {
     setSearchPopup({ show: false, type: null, message: "" });
 
-    if (pendingMissionAdvance) {
-      setPendingMissionAdvance(false);
+    if (!pendingMissionCompletion) return;
+    setPendingMissionCompletion(false);
 
-      if (currentMission?.givesItem) {
-        addItem(currentMission.givesItem);
-      }
+    // Completing the mission is what grants its item and offers its choices.
+    // This runs even on the last unlocked mission, which for a free player is
+    // the paywall boundary rather than the end of the story - otherwise that
+    // mission's item and mechanics would be unreachable.
+    if (currentMission?.givesItem) {
+      addItem(currentMission.givesItem);
+    }
 
-      if (currentMission?.choices && currentMission.choices.length > 0) {
-        const availableChoices = currentMission.choices.filter((choice) => {
-          if (choice.requiresItem) {
-            return playerItems.includes(choice.requiresItem);
-          }
-          const itemThatEnables = story?.items.find(
-            (item) =>
-              item.usage === "enableChoice" &&
-              item.usageData?.enablesChoiceId === choice.id
-          );
-          if (itemThatEnables) {
-            return playerItems.includes(itemThatEnables.key);
-          }
-          return true;
-        });
-
-        setPendingChoices(availableChoices);
-        if (availableChoices.length > 0) {
-          setShowChoiceModal(true);
+    if (currentMission?.choices && currentMission.choices.length > 0) {
+      const availableChoices = currentMission.choices.filter((choice) => {
+        if (choice.requiresItem) {
+          return playerItems.includes(choice.requiresItem);
         }
-      } else {
-        // Only surface the next mission if there actually is one
-        const keyBefore = useGameStore.getState().currentMissionKey;
-        advanceToNextMission();
-        if (useGameStore.getState().currentMissionKey !== keyBefore) {
-          setIsOpenModal(true);
+        const itemThatEnables = story?.items.find(
+          (item) =>
+            item.usage === "enableChoice" &&
+            item.usageData?.enablesChoiceId === choice.id
+        );
+        if (itemThatEnables) {
+          return playerItems.includes(itemThatEnables.key);
         }
+        return true;
+      });
+
+      // handleChoiceSelect advances once a choice is made
+      setPendingChoices(availableChoices);
+      if (availableChoices.length > 0) {
+        setShowChoiceModal(true);
       }
+      return;
+    }
+
+    // Only surface the next mission if there actually is one
+    const keyBefore = useGameStore.getState().currentMissionKey;
+    advanceToNextMission();
+    if (useGameStore.getState().currentMissionKey !== keyBefore) {
+      setIsOpenModal(true);
     }
   }, [
-    pendingMissionAdvance,
+    pendingMissionCompletion,
     currentMission,
     story,
     playerItems,

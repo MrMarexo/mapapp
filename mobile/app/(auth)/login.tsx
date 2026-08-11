@@ -30,8 +30,8 @@ export default function LoginScreen() {
   // Navigate after successful login when navigation is ready
   useEffect(() => {
     if (loginSuccess && rootNavigationState?.key && isAuthenticated) {
-      console.log("[Login] Navigation ready, redirecting to game...");
-      router.replace("/(game)");
+      console.log("[Login] Navigation ready, redirecting to stories...");
+      router.replace("/(stories)");
     }
   }, [loginSuccess, rootNavigationState?.key, isAuthenticated]);
 

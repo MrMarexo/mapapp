@@ -42,6 +42,27 @@ describe("fetchWithAuth", () => {
     expect(handler).toHaveBeenCalledTimes(1);
   });
 
+  it("leaves storage alone and does not fire the handler on a 401 for a request that sent no token", async () => {
+    // A wrong password on POST /auth/login: no session to expire, so the
+    // login screen must keep its inline error rather than being remounted.
+    const handler = vi.fn();
+    setUnauthorizedHandler(handler);
+    vi.mocked(SecureStore.getItemAsync).mockResolvedValue(null);
+    vi.mocked(globalThis.fetch).mockResolvedValue(
+      fakeResponse(401, { error: "Invalid credentials" })
+    );
+
+    await expect(
+      fetchWithAuth("/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ email: "a@b.c", password: "wrong" }),
+      })
+    ).rejects.toBeInstanceOf(ApiError);
+
+    expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
+    expect(handler).not.toHaveBeenCalled();
+  });
+
   it("still throws on a 401 response, so the caller does not see it as success", async () => {
     vi.mocked(globalThis.fetch).mockResolvedValue(
       fakeResponse(401, { error: "User no longer exists" })

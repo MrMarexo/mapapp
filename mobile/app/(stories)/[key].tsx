@@ -3,6 +3,7 @@ import { View, Text, ScrollView, ActivityIndicator } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import { storiesApi } from "@/services/api";
+import { useStoryStore } from "@/stores/storyStore";
 import { MissionRow } from "@/components/MissionRow";
 import { UpgradeModal } from "@/components/Modal";
 import { Button } from "@/components/Button";
@@ -14,6 +15,7 @@ import type { StoryDetail, StoryProgress } from "@/types";
  */
 export default function StoryDetailScreen() {
   const { key } = useLocalSearchParams<{ key: string }>();
+  const selectStory = useStoryStore((state) => state.selectStory);
   const [story, setStory] = useState<StoryDetail | null>(null);
   const [progress, setProgress] = useState<StoryProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -28,14 +30,26 @@ export default function StoryDetailScreen() {
           storiesApi.get(key),
           storiesApi.getProgress(key),
         ]);
-        if (!cancelled) {
-          setStory(detail);
-          setProgress(prog);
-        }
+        if (cancelled) return;
+        setStory(detail);
+        setProgress(prog);
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : "Failed to load story");
         }
+        return;
+      }
+
+      // The story on screen is the selected story, however this screen was
+      // reached - the list, a restored selection, or a `mapventure://` deep
+      // link. Without this, Continue would enter whichever story the store
+      // happened to be holding. Kept out of the try above so that a failure to
+      // persist the key cannot present the story itself as unloadable; the
+      // in-memory selection is set synchronously either way.
+      try {
+        await selectStory(key);
+      } catch (err) {
+        console.error("Failed to persist story selection:", err);
       }
     }
 
@@ -43,7 +57,7 @@ export default function StoryDetailScreen() {
     return () => {
       cancelled = true;
     };
-  }, [key]);
+  }, [key, selectStory]);
 
   if (error) {
     return (

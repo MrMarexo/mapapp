@@ -119,7 +119,13 @@ export async function fetchWithAuth<T>(
       // The token is stale or invalid - clear it and let the app react
       // (e.g. send the player back to login), then fall through to throw
       // below so the caller still sees this request as failed.
-      if (response.status === 401) {
+      //
+      // Only a request that actually carried a token can have a dead session.
+      // A 401 on a request with no token is a failed credential check (a wrong
+      // password on POST /auth/login), and treating that as an expired session
+      // would remount the login screen and throw away the inline error the
+      // user is meant to read.
+      if (response.status === 401 && token) {
         await SecureStore.deleteItemAsync(TOKEN_KEY);
         unauthorizedHandler?.();
       }
