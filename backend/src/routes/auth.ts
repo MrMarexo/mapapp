@@ -61,21 +61,13 @@ authRouter.post('/register', async (req: Request, res: Response, next: NextFunct
     // Hash password
     const passwordHash = await bcrypt.hash(password, 12);
 
-    // Create user with initial game progress
+    // Create user. Progress is per-story and created lazily by
+    // PUT /api/stories/:key/progress, so there is no progress row to
+    // pre-create here.
     const user = await prisma.user.create({
       data: {
         email,
         passwordHash,
-        gameProgress: {
-          create: {
-            currentMissionIndex: 0,
-            playerItems: [],
-            playerChoices: [],
-          },
-        },
-      },
-      include: {
-        gameProgress: true,
       },
     });
 
