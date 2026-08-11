@@ -10,28 +10,39 @@ datasource db {
 }
 
 model User {
-  id           String        @id @default(uuid())
-  email        String        @unique
+  id           String         @id @default(uuid())
+  email        String         @unique
   passwordHash String
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
-  gameProgress GameProgress?
+  ownsFullGame Boolean        @default(false)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  gameProgress GameProgress[]
 }
 
-model GameProgress {
-  id                  String   @id @default(uuid())
-  userId              String   @unique
-  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  currentMissionIndex Int      @default(0)
-  playerItems         String[] @default([])
-  playerChoices       String[] @default([])
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
+model Story {
+  id                String   @id @default(uuid())
+  key               String   @unique
+  title             String
+  city              String
+  blurb             String
+  centerLat         Float
+  centerLng         Float
+  initialZoom       Float    @default(13)
+  allowedDiffMeters Int      @default(150)
+  sortOrder         Int      @default(0)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  missions Mission[]
+  items    Item[]
+  progress GameProgress[]
 }
 
 model Mission {
-  id             Int     @id @default(autoincrement())
-  key            String  @unique
+  id             String  @id @default(uuid())
+  storyId        String
+  story          Story   @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  key            String
   name           String
   lng            Float
   lat            Float
@@ -41,20 +52,39 @@ model Mission {
   choices        Json?
   requiresChoice Boolean @default(false)
   givesItem      String?
+  isFree         Boolean @default(false)
   sortOrder      Int     @default(0)
+
+  @@unique([storyId, key])
+  @@index([storyId, sortOrder])
 }
 
 model Item {
-  id          String  @id
+  id          String  @id @default(uuid())
+  storyId     String
+  story       Story   @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  key         String
   name        String
   description String
-  type        String  // "consumable" | "permanent"
-  usage       String? // "broadenSearch" | "showClue" | "enableChoice"
+  type        String
+  usage       String?
   usageData   Json?
+
+  @@unique([storyId, key])
 }
 
-model GameConfig {
-  id               Int   @id @default(1)
-  allowedDiffMeters Int  @default(150)
+model GameProgress {
+  id                String   @id @default(uuid())
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  storyId           String
+  story             Story    @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  currentMissionKey String
+  playerItems       String[] @default([])
+  playerChoices     String[] @default([])
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@unique([userId, storyId])
 }
 
