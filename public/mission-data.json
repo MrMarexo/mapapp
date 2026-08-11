@@ -1,193 +1,264 @@
 {
-  "allowedDiffMeters": 150,
-  "items": [
+  "stories": [
     {
-      "id": "magnifying_glass",
-      "name": "Magnifying Glass",
-      "description": "A detective's tool. Use it to broaden your search radius by 50 meters once.",
-      "type": "consumable",
-      "usage": "broadenSearch",
-      "usageData": {
-        "searchRadiusBonus": 50
-      }
-    },
-    {
-      "id": "encrypted_note",
-      "name": "Encrypted Note",
-      "description": "A mysterious note found at the scene. Use it to reveal an additional clue.",
-      "type": "consumable",
-      "usage": "showClue",
-      "usageData": {
-        "clueText": "The location mentioned in whispers is always where history meets commerce."
-      }
-    },
-    {
-      "id": "butchers_whisper",
-      "name": "Butcher's Whisper",
-      "description": "Information obtained from the market butcher. Unlocks special choices.",
-      "type": "permanent",
-      "usage": "enableChoice",
-      "usageData": {
-        "enablesChoiceId": "secret_passage"
-      }
-    },
-    {
-      "id": "cathedral_key",
-      "name": "Ancient Key",
-      "description": "An old key found at the cathedral. Opens hidden paths.",
-      "type": "permanent",
-      "usage": "enableChoice",
-      "usageData": {
-        "enablesChoiceId": "hidden_chamber"
-      }
-    },
-    {
-      "id": "signal_booster",
-      "name": "Signal Booster",
-      "description": "A device that temporarily increases search accuracy. Expands radius by 75 meters.",
-      "type": "consumable",
-      "usage": "broadenSearch",
-      "usageData": {
-        "searchRadiusBonus": 75
-      }
-    }
-  ],
-  "missions": [
-    {
-      "id": 1,
-      "key": "spilberk",
-      "name": "The Drop at Špilberk",
-      "lng": 16.620560836120717,
-      "lat": 49.204992980271726,
-      "initialZoom": 17.5,
-      "content": "An envelope changed hands near the old fortress walls. The Family wants it back.<br/><br/>Investigate <b>Špilberk Castle</b>. Look for clues near the upper path that faces the city. Search carefully when you're close — the answer lies in the details.",
-      "puzzleNote": "The old fortress watches over the city. Find where its walls cast shadows at midday.",
-      "choices": [
+      "key": "brno-noir",
+      "title": "The Brno Files",
+      "city": "Brno",
+      "blurb": "An envelope changed hands near the old fortress walls.",
+      "centerLat": 49.1951,
+      "centerLng": 16.6068,
+      "initialZoom": 13,
+      "allowedDiffMeters": 150,
+      "sortOrder": 0,
+      "items": [
         {
-          "id": "follow_money",
-          "text": "Follow the Money Trail",
-          "description": "Track where the envelope leads, chasing the financial angle.",
-          "nextMissionKey": "zelnak",
-          "givesItem": "magnifying_glass"
+          "key": "magnifying_glass",
+          "name": "Magnifying Glass",
+          "description": "A detective's tool. Use it to broaden your search radius by 50 meters once.",
+          "type": "consumable",
+          "usage": "broadenSearch",
+          "usageData": {
+            "searchRadiusBonus": 50
+          }
         },
         {
-          "id": "ask_witnesses",
-          "text": "Question the Witnesses",
-          "description": "Seek out those who might have seen something.",
-          "nextMissionKey": "petrov",
-          "givesItem": "encrypted_note"
+          "key": "encrypted_note",
+          "name": "Encrypted Note",
+          "description": "A mysterious note found at the scene. Use it to reveal an additional clue.",
+          "type": "consumable",
+          "usage": "showClue",
+          "usageData": {
+            "clueText": "The location mentioned in whispers is always where history meets commerce."
+          }
+        },
+        {
+          "key": "butchers_whisper",
+          "name": "Butcher's Whisper",
+          "description": "Information obtained from the market butcher. Unlocks special choices.",
+          "type": "permanent",
+          "usage": "enableChoice",
+          "usageData": {
+            "enablesChoiceId": "secret_passage"
+          }
+        },
+        {
+          "key": "cathedral_key",
+          "name": "Ancient Key",
+          "description": "An old key found at the cathedral. Opens hidden paths.",
+          "type": "permanent",
+          "usage": "enableChoice",
+          "usageData": {
+            "enablesChoiceId": "hidden_chamber"
+          }
+        },
+        {
+          "key": "signal_booster",
+          "name": "Signal Booster",
+          "description": "A device that temporarily increases search accuracy. Expands radius by 75 meters.",
+          "type": "consumable",
+          "usage": "broadenSearch",
+          "usageData": {
+            "searchRadiusBonus": 75
+          }
         }
       ],
-      "requiresChoice": true,
-      "givesItem": "encrypted_note"
+      "missions": [
+        {
+          "key": "spilberk",
+          "name": "The Drop at Špilberk",
+          "lng": 16.620560836120717,
+          "lat": 49.204992980271726,
+          "initialZoom": 17.5,
+          "content": "An envelope changed hands near the old fortress walls. The Family wants it back.<br/><br/>Investigate <b>Špilberk Castle</b>. Look for clues near the upper path that faces the city. Search carefully when you're close — the answer lies in the details.",
+          "puzzleNote": "The old fortress watches over the city. Find where its walls cast shadows at midday.",
+          "choices": [
+            {
+              "id": "follow_money",
+              "text": "Follow the Money Trail",
+              "description": "Track where the envelope leads, chasing the financial angle.",
+              "nextMissionKey": "zelnak",
+              "givesItem": "magnifying_glass"
+            },
+            {
+              "id": "ask_witnesses",
+              "text": "Question the Witnesses",
+              "description": "Seek out those who might have seen something.",
+              "nextMissionKey": "petrov",
+              "givesItem": "encrypted_note"
+            }
+          ],
+          "requiresChoice": true,
+          "givesItem": "encrypted_note",
+          "isFree": true
+        },
+        {
+          "key": "zelnak",
+          "name": "Whispers at Zelný trh",
+          "lng": 16.6096,
+          "lat": 49.1925,
+          "initialZoom": 18,
+          "content": "The market's noise hides quiet deals. Someone here knows something.<br/><br/>Investigate <b>Zelný trh</b> (Cabbage Market). Look for the heart where water flows and secrets gather. Search when you find the right spot.",
+          "puzzleNote": "Find the heart of the market where water keeps secrets — the fountain watches all.",
+          "choices": [
+            {
+              "id": "confront_butcher",
+              "text": "Confront the Butcher",
+              "description": "Go straight to the source and demand answers.",
+              "nextMissionKey": "hlavni",
+              "givesItem": "butchers_whisper"
+            },
+            {
+              "id": "watch_and_wait",
+              "text": "Watch and Wait",
+              "description": "Observe from a distance, gather more information.",
+              "nextMissionKey": "market_secret",
+              "givesItem": "signal_booster"
+            },
+            {
+              "id": "secret_passage",
+              "text": "Follow the Secret Passage",
+              "description": "Use the butcher's information to access hidden routes.",
+              "nextMissionKey": "market_secret",
+              "requiresItem": "butchers_whisper",
+              "givesItem": "signal_booster"
+            }
+          ],
+          "requiresChoice": true,
+          "isFree": true
+        },
+        {
+          "key": "petrov",
+          "name": "Oath at Petrov",
+          "lng": 16.6075,
+          "lat": 49.1915,
+          "initialZoom": 18,
+          "content": "Beneath the bells, promises were made—and broken. The cathedral holds answers.<br/><br/>Investigate the <b>Cathedral of St. Peter and Paul (Petrov)</b>. Look for the terrace on the south side where shadows meet stone. Search when you're close enough.",
+          "puzzleNote": "Where stone watches the city, south-facing secrets wait. Find where light and shadow meet.",
+          "choices": [
+            {
+              "id": "trust_witness",
+              "text": "Trust the Witness",
+              "description": "Believe what they tell you and follow their lead.",
+              "nextMissionKey": "tugendhat"
+            },
+            {
+              "id": "investigate_deeper",
+              "text": "Investigate Deeper",
+              "description": "Question everything and dig into the cathedral's secrets.",
+              "nextMissionKey": "cathedral_mystery",
+              "givesItem": "cathedral_key"
+            },
+            {
+              "id": "hidden_chamber",
+              "text": "Enter the Hidden Chamber",
+              "description": "Use the ancient key to unlock secrets within the cathedral.",
+              "nextMissionKey": "cathedral_mystery",
+              "requiresItem": "cathedral_key"
+            }
+          ],
+          "requiresChoice": true,
+          "isFree": false
+        },
+        {
+          "key": "hlavni",
+          "name": "Ticket to Nowhere",
+          "lng": 16.6126,
+          "lat": 49.1906,
+          "initialZoom": 18,
+          "content": "Someone tried to leave town. We made sure they didn't.<br/><br/>Investigate <b>Brno hlavní nádraží</b> (Main Station). Look near the front plaza where travelers gather. Search when you find the right spot.",
+          "puzzleNote": "Steel veins, rolling thunder — where journeys begin, the truth stands still.",
+          "isFree": false
+        },
+        {
+          "key": "tugendhat",
+          "name": "Glass House Secrets",
+          "lng": 16.6131,
+          "lat": 49.2077,
+          "initialZoom": 17.5,
+          "content": "Money moves quiet in houses made of glass. Modern architecture hides old secrets.<br/><br/>Investigate <b>Villa Tugendhat</b>. Find the upper garden viewpoint where the city spreads below. Search carefully when you're close.",
+          "puzzleNote": "Where glass meets garden, where modernity meets history, the answer waits.",
+          "isFree": false
+        },
+        {
+          "key": "market_secret",
+          "name": "Market Secret Uncovered",
+          "lng": 16.6096,
+          "lat": 49.1925,
+          "initialZoom": 18,
+          "content": "Your patience reveals a deeper conspiracy. The market is just the beginning.<br/><br/>Investigate the <b>Zelný trh</b> more thoroughly. The real players are still here. Look carefully.",
+          "puzzleNote": "Sometimes the answers are hidden in plain sight among the crowds.",
+          "isFree": false
+        },
+        {
+          "key": "cathedral_mystery",
+          "name": "The Cathedral's Secret",
+          "lng": 16.6075,
+          "lat": 49.1915,
+          "initialZoom": 18,
+          "content": "The cathedral holds more than prayers. Ancient secrets connect to modern crimes.<br/><br/>Return to <b>Petrov Cathedral</b> and search for hidden clues in the architecture. Look where history meets stone.",
+          "puzzleNote": "Look where stone meets stone, where history meets the present.",
+          "isFree": false
+        }
+      ]
     },
     {
-      "id": 2,
-      "key": "zelnak",
-      "name": "Whispers at Zelný trh",
-      "lng": 16.6096,
-      "lat": 49.1925,
-      "initialZoom": 18,
-      "content": "The market's noise hides quiet deals. Someone here knows something.<br/><br/>Investigate <b>Zelný trh</b> (Cabbage Market). Look for the heart where water flows and secrets gather. Search when you find the right spot.",
-      "puzzleNote": "Find the heart of the market where water keeps secrets — the fountain watches all.",
-      "choices": [
+      "key": "prague-signal",
+      "title": "Signal Over Prague",
+      "city": "Prague",
+      "blurb": "A radio transmission repeats every night at three.",
+      "centerLat": 50.0875,
+      "centerLng": 14.4213,
+      "initialZoom": 13,
+      "allowedDiffMeters": 120,
+      "sortOrder": 1,
+      "items": [
         {
-          "id": "confront_butcher",
-          "text": "Confront the Butcher",
-          "description": "Go straight to the source and demand answers.",
-          "nextMissionKey": "hlavni",
-          "givesItem": "butchers_whisper"
-        },
-        {
-          "id": "watch_and_wait",
-          "text": "Watch and Wait",
-          "description": "Observe from a distance, gather more information.",
-          "nextMissionKey": "market_secret",
-          "givesItem": "signal_booster"
-        },
-        {
-          "id": "secret_passage",
-          "text": "Follow the Secret Passage",
-          "description": "Use the butcher's information to access hidden routes.",
-          "nextMissionKey": "market_secret",
-          "requiresItem": "butchers_whisper",
-          "givesItem": "signal_booster"
+          "key": "shortwave_radio",
+          "name": "Shortwave Radio",
+          "description": "Picks up the transmission when you are close enough.",
+          "type": "permanent",
+          "usage": "showClue",
+          "usageData": { "clueText": "The numbers repeat in threes." }
         }
       ],
-      "requiresChoice": true
-    },
-    {
-      "id": 3,
-      "key": "petrov",
-      "name": "Oath at Petrov",
-      "lng": 16.6075,
-      "lat": 49.1915,
-      "initialZoom": 18,
-      "content": "Beneath the bells, promises were made—and broken. The cathedral holds answers.<br/><br/>Investigate the <b>Cathedral of St. Peter and Paul (Petrov)</b>. Look for the terrace on the south side where shadows meet stone. Search when you're close enough.",
-      "puzzleNote": "Where stone watches the city, south-facing secrets wait. Find where light and shadow meet.",
-      "choices": [
+      "missions": [
         {
-          "id": "trust_witness",
-          "text": "Trust the Witness",
-          "description": "Believe what they tell you and follow their lead.",
-          "nextMissionKey": "tugendhat"
+          "key": "charles_bridge",
+          "name": "The Bridge at Three",
+          "lat": 50.0865,
+          "lng": 14.4114,
+          "initialZoom": 17.5,
+          "content": "The transmission points somewhere along the old bridge. Start where the statues watch the water.",
+          "puzzleNote": "Count the statues facing upstream.",
+          "requiresChoice": false,
+          "givesItem": "shortwave_radio",
+          "isFree": true
         },
         {
-          "id": "investigate_deeper",
-          "text": "Investigate Deeper",
-          "description": "Question everything and dig into the cathedral's secrets.",
-          "nextMissionKey": "cathedral_mystery",
-          "givesItem": "cathedral_key"
+          "key": "astronomical_clock",
+          "name": "Hands That Lie",
+          "lat": 50.0870,
+          "lng": 14.4208,
+          "initialZoom": 17.5,
+          "content": "The clock shows more than the hour. One of its dials has been altered.",
+          "puzzleNote": "Compare the inner dial against the outer.",
+          "requiresChoice": false,
+          "givesItem": null,
+          "isFree": false
         },
         {
-          "id": "hidden_chamber",
-          "text": "Enter the Hidden Chamber",
-          "description": "Use the ancient key to unlock secrets within the cathedral.",
-          "nextMissionKey": "cathedral_mystery",
-          "requiresItem": "cathedral_key"
+          "key": "vysehrad",
+          "name": "The Last Broadcast",
+          "lat": 50.0640,
+          "lng": 14.4180,
+          "initialZoom": 17.5,
+          "content": "The signal ends here, beneath the walls where the city began.",
+          "puzzleNote": "The oldest stone carries the newest mark.",
+          "requiresChoice": false,
+          "givesItem": null,
+          "isFree": false
         }
-      ],
-      "requiresChoice": true
-    },
-    {
-      "id": 4,
-      "key": "hlavni",
-      "name": "Ticket to Nowhere",
-      "lng": 16.6126,
-      "lat": 49.1906,
-      "initialZoom": 18,
-      "content": "Someone tried to leave town. We made sure they didn't.<br/><br/>Investigate <b>Brno hlavní nádraží</b> (Main Station). Look near the front plaza where travelers gather. Search when you find the right spot.",
-      "puzzleNote": "Steel veins, rolling thunder — where journeys begin, the truth stands still."
-    },
-    {
-      "id": 5,
-      "key": "tugendhat",
-      "name": "Glass House Secrets",
-      "lng": 16.6131,
-      "lat": 49.2077,
-      "initialZoom": 17.5,
-      "content": "Money moves quiet in houses made of glass. Modern architecture hides old secrets.<br/><br/>Investigate <b>Villa Tugendhat</b>. Find the upper garden viewpoint where the city spreads below. Search carefully when you're close.",
-      "puzzleNote": "Where glass meets garden, where modernity meets history, the answer waits."
-    },
-    {
-      "id": 6,
-      "key": "market_secret",
-      "name": "Market Secret Uncovered",
-      "lng": 16.6096,
-      "lat": 49.1925,
-      "initialZoom": 18,
-      "content": "Your patience reveals a deeper conspiracy. The market is just the beginning.<br/><br/>Investigate the <b>Zelný trh</b> more thoroughly. The real players are still here. Look carefully.",
-      "puzzleNote": "Sometimes the answers are hidden in plain sight among the crowds."
-    },
-    {
-      "id": 7,
-      "key": "cathedral_mystery",
-      "name": "The Cathedral's Secret",
-      "lng": 16.6075,
-      "lat": 49.1915,
-      "initialZoom": 18,
-      "content": "The cathedral holds more than prayers. Ancient secrets connect to modern crimes.<br/><br/>Return to <b>Petrov Cathedral</b> and search for hidden clues in the architecture. Look where history meets stone.",
-      "puzzleNote": "Look where stone meets stone, where history meets the present."
+      ]
     }
   ],
   "branches": {

@@ -4,71 +4,138 @@ import * as path from 'path';
 
 const prisma = new PrismaClient();
 
+interface SeedItem {
+  key: string;
+  name: string;
+  description: string;
+  type: string;
+  usage?: string | null;
+  usageData?: unknown;
+}
+
+interface SeedMission {
+  key: string;
+  name: string;
+  lat: number;
+  lng: number;
+  initialZoom?: number;
+  content: string;
+  puzzleNote?: string | null;
+  choices?: unknown;
+  requiresChoice?: boolean;
+  givesItem?: string | null;
+  isFree?: boolean;
+}
+
+interface SeedStory {
+  key: string;
+  title: string;
+  city: string;
+  blurb: string;
+  centerLat: number;
+  centerLng: number;
+  initialZoom?: number;
+  allowedDiffMeters?: number;
+  sortOrder?: number;
+  items: SeedItem[];
+  missions: SeedMission[];
+}
+
 /**
- * Seeds the database with mission data from mission-data.json
+ * Collects every item key a story's missions and choices refer to.
  */
+function referencedItemKeys(story: SeedStory): string[] {
+  const keys: string[] = [];
+  for (const mission of story.missions) {
+    if (mission.givesItem) keys.push(mission.givesItem);
+    const choices = (mission.choices ?? []) as Array<{
+      requiresItem?: string;
+      givesItem?: string;
+    }>;
+    for (const choice of choices) {
+      if (choice.requiresItem) keys.push(choice.requiresItem);
+      if (choice.givesItem) keys.push(choice.givesItem);
+    }
+  }
+  return keys;
+}
+
 async function main() {
   console.log('🌱 Starting database seed...');
 
-  // Read the mission data from the public folder
-  const missionDataPath = path.join(__dirname, '../../public/mission-data.json');
-  const missionData = JSON.parse(fs.readFileSync(missionDataPath, 'utf-8'));
+  const dataPath = path.join(__dirname, '../../public/mission-data.json');
+  const data = JSON.parse(fs.readFileSync(dataPath, 'utf-8')) as {
+    stories: SeedStory[];
+  };
 
-  // Clear existing data
   console.log('🧹 Clearing existing data...');
   await prisma.gameProgress.deleteMany();
-  await prisma.user.deleteMany();
   await prisma.mission.deleteMany();
   await prisma.item.deleteMany();
-  await prisma.gameConfig.deleteMany();
+  await prisma.story.deleteMany();
+  await prisma.user.deleteMany();
 
-  // Seed game config
-  console.log('⚙️  Seeding game config...');
-  await prisma.gameConfig.create({
-    data: {
-      id: 1,
-      allowedDiffMeters: missionData.allowedDiffMeters || 150,
-    },
-  });
+  for (const story of data.stories) {
+    const freeCount = story.missions.filter((m) => m.isFree).length;
+    if (freeCount === 0) {
+      console.warn(
+        `⚠️  Story "${story.key}" has no free missions - it will be fully locked to new players.`
+      );
+    }
 
-  // Seed items
-  console.log('🎒 Seeding items...');
-  for (const item of missionData.items) {
-    await prisma.item.create({
+    const itemKeys = new Set(story.items.map((i) => i.key));
+    for (const referenced of referencedItemKeys(story)) {
+      if (!itemKeys.has(referenced)) {
+        throw new Error(
+          `Story "${story.key}" refers to item "${referenced}" which it does not define.`
+        );
+      }
+    }
+
+    await prisma.story.create({
       data: {
-        id: item.id,
-        name: item.name,
-        description: item.description,
-        type: item.type,
-        usage: item.usage || null,
-        usageData: item.usageData || null,
+        key: story.key,
+        title: story.title,
+        city: story.city,
+        blurb: story.blurb,
+        centerLat: story.centerLat,
+        centerLng: story.centerLng,
+        initialZoom: story.initialZoom ?? 13,
+        allowedDiffMeters: story.allowedDiffMeters ?? 150,
+        sortOrder: story.sortOrder ?? 0,
+        items: {
+          create: story.items.map((item) => ({
+            key: item.key,
+            name: item.name,
+            description: item.description,
+            type: item.type,
+            usage: item.usage ?? null,
+            usageData: (item.usageData ?? null) as never,
+          })),
+        },
+        missions: {
+          create: story.missions.map((mission, index) => ({
+            key: mission.key,
+            name: mission.name,
+            lat: mission.lat,
+            lng: mission.lng,
+            initialZoom: mission.initialZoom ?? 17.5,
+            content: mission.content,
+            puzzleNote: mission.puzzleNote ?? null,
+            choices: (mission.choices ?? null) as never,
+            requiresChoice: mission.requiresChoice ?? false,
+            givesItem: mission.givesItem ?? null,
+            isFree: mission.isFree ?? false,
+            sortOrder: index,
+          })),
+        },
       },
     });
-  }
-  console.log(`   Created ${missionData.items.length} items`);
 
-  // Seed missions
-  console.log('🎯 Seeding missions...');
-  for (let i = 0; i < missionData.missions.length; i++) {
-    const mission = missionData.missions[i];
-    await prisma.mission.create({
-      data: {
-        id: mission.id,
-        key: mission.key,
-        name: mission.name,
-        lng: mission.lng,
-        lat: mission.lat,
-        initialZoom: mission.initialZoom || 17.5,
-        content: mission.content,
-        puzzleNote: mission.puzzleNote || null,
-        choices: mission.choices || null,
-        requiresChoice: mission.requiresChoice || false,
-        givesItem: mission.givesItem || null,
-        sortOrder: i,
-      },
-    });
+    console.log(
+      `   ${story.key}: ${story.missions.length} missions (${freeCount} free), ${story.items.length} items`
+    );
   }
-  console.log(`   Created ${missionData.missions.length} missions`);
 
   console.log('✅ Database seeded successfully!');
 }
@@ -81,4 +148,3 @@ main()
   .finally(async () => {
     await prisma.$disconnect();
   });
-
