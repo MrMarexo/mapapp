@@ -1,7 +1,11 @@
 # Story sets with free/paid gating
 
 **Date:** 2026-08-11
-**Status:** Approved design, ready for implementation planning
+**Status:** Reviewed and approved by the project owner; ready for implementation planning
+
+Both open judgment calls were accepted as written: all story items are sent
+(including items granted only by locked missions), and locked mission names are
+visible in the list.
 
 ## Goal
 
