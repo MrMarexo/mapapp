@@ -6,3 +6,4 @@ export { ChoiceModal } from './ChoiceModal';
 export { ChoiceActionModal } from './ChoiceActionModal';
 export { BackpackModal } from './BackpackModal';
 export { LoadingModal } from './LoadingModal';
+export { UpgradeModal } from './UpgradeModal';
