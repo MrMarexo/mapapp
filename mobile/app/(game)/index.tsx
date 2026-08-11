@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { View, Text, ActivityIndicator, TouchableOpacity } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { router } from "expo-router";
 import {
   FileText,
   Briefcase,
@@ -22,7 +23,8 @@ import {
   BackpackModal,
   LoadingModal,
 } from "@/components/Modal";
-import { useGameStore } from "@/stores/gameStore";
+import { useGameStore, selectCurrentMission } from "@/stores/gameStore";
+import { useStoryStore } from "@/stores/storyStore";
 import { useLocation, calculateDistance } from "@/hooks/useLocation";
 import type { Choice, Item, SearchPopupState } from "@/types";
 
@@ -31,21 +33,20 @@ import type { Choice, Item, SearchPopupState } from "@/types";
  */
 export default function GameScreen() {
   const {
-    missionData,
-    isLoadingMissions,
-    missionError,
-    currentMissionIndex,
+    story,
+    isLoadingStory,
+    storyError,
+    currentMissionKey,
     playerItems,
     tempSearchRadiusBonus,
-    fetchMissionData,
-    fetchProgress,
-    setCurrentMissionIndex,
-    advanceToMission,
+    loadStory,
+    advanceToNextMission,
     addItem,
     removeItem,
     addChoice,
     setTempSearchRadiusBonus,
   } = useGameStore();
+  const { selectedStoryKey } = useStoryStore();
 
   const { currentLocation, isUpdating, updateLocation } = useLocation();
 
@@ -66,12 +67,12 @@ export default function GameScreen() {
     message: "",
   });
 
-  // Calculate allowed difference with bonus
-  const baseAllowedDiff = missionData?.allowedDiffMeters ?? 150;
-  const allowedDiff = baseAllowedDiff + tempSearchRadiusBonus;
+  // The mission currently being played - single source for every lookup below.
+  // Locked missions can never surface here, so content is always present.
+  const currentMission = selectCurrentMission(story, currentMissionKey);
 
-  // The mission currently being played - single source for every lookup below
-  const currentMission = missionData?.missions?.[currentMissionIndex];
+  // Calculate allowed difference with bonus
+  const allowedDiff = (story?.allowedDiffMeters ?? 150) + tempSearchRadiusBonus;
 
   // Current target coordinates
   const curTarget = useMemo(() => {
@@ -86,23 +87,26 @@ export default function GameScreen() {
 
   // Get available items from player inventory
   const availableItems = useMemo(() => {
-    if (!missionData) return [];
-    return missionData.items.filter((item) => playerItems.includes(item.id));
-  }, [missionData, playerItems]);
+    const items = story?.items ?? [];
+    return items.filter((item) => playerItems.includes(item.key));
+  }, [story, playerItems]);
 
-  // Fetch data on mount
+  // Load the selected story on mount; without one there is nothing to play
   useEffect(() => {
-    fetchMissionData();
-    fetchProgress();
-  }, []);
+    if (!selectedStoryKey) {
+      router.replace("/(stories)");
+      return;
+    }
+    loadStory(selectedStoryKey);
+  }, [selectedStoryKey]);
 
   // Open mission modal after initial load
   useEffect(() => {
-    if (missionData && !isLoadingMissions) {
+    if (story && !isLoadingStory) {
       const timer = setTimeout(() => setIsOpenModal(true), 1500);
       return () => clearTimeout(timer);
     }
-  }, [missionData, isLoadingMissions]);
+  }, [story, isLoadingStory]);
 
   // Get initial location
   useEffect(() => {
@@ -174,8 +178,10 @@ export default function GameScreen() {
     setIsSearching(false);
 
     if (distance <= allowedDiff) {
+      const unlocked = story?.missions.filter((m) => !m.locked) ?? [];
       const isLast =
-        (missionData?.missions?.length ?? 0) - 1 === currentMissionIndex;
+        unlocked.length > 0 &&
+        unlocked[unlocked.length - 1].key === currentMissionKey;
       setSearchPopup({
         show: true,
         type: "success",
@@ -199,8 +205,8 @@ export default function GameScreen() {
     currentLocation,
     curTarget,
     allowedDiff,
-    currentMissionIndex,
-    missionData,
+    currentMissionKey,
+    story,
     updateLocation,
   ]);
 
@@ -218,22 +224,20 @@ export default function GameScreen() {
       setShowChoiceModal(false);
       setPendingChoices([]);
 
-      let nextIndex: number | null = null;
+      let nextKey: string | null = null;
 
-      if (choice.nextMissionKey && missionData) {
-        const foundIndex = missionData.missions.findIndex(
+      // A choice may only send the player to a mission they own
+      if (choice.nextMissionKey && story) {
+        const target = story.missions.find(
           (m) => m.key === choice.nextMissionKey
         );
-        if (foundIndex !== -1) {
-          nextIndex = foundIndex;
-          setCurrentMissionIndex(foundIndex);
+        if (target && !target.locked) {
+          useGameStore.getState().setCurrentMissionKey(target.key);
+          nextKey = target.key;
         }
       } else {
-        const next = currentMissionIndex + 1;
-        if (next < (missionData?.missions.length ?? 0)) {
-          nextIndex = next;
-          setCurrentMissionIndex(next);
-        }
+        advanceToNextMission();
+        nextKey = useGameStore.getState().currentMissionKey;
       }
 
       const actionMessage = generateChoiceActionMessage(choice);
@@ -242,17 +246,16 @@ export default function GameScreen() {
 
       setTimeout(() => {
         setShowChoiceActionModal(false);
-        if (nextIndex !== null) {
+        if (nextKey !== null) {
           setIsOpenModal(true);
         }
       }, 1500);
     },
     [
-      currentMissionIndex,
-      missionData,
+      story,
       addChoice,
       addItem,
-      setCurrentMissionIndex,
+      advanceToNextMission,
       generateChoiceActionMessage,
     ]
   );
@@ -262,10 +265,10 @@ export default function GameScreen() {
    */
   const handleUseItem = useCallback(
     (item: Item) => {
-      if (!item.usage || !missionData) return;
+      if (!item.usage || !story) return;
 
       if (item.type === "consumable") {
-        removeItem(item.id);
+        removeItem(item.key);
       }
 
       switch (item.usage) {
@@ -300,7 +303,7 @@ export default function GameScreen() {
 
       setShowBackpackModal(false);
     },
-    [missionData, removeItem, setTempSearchRadiusBonus]
+    [story, removeItem, setTempSearchRadiusBonus]
   );
 
   /**
@@ -321,13 +324,13 @@ export default function GameScreen() {
           if (choice.requiresItem) {
             return playerItems.includes(choice.requiresItem);
           }
-          const itemThatEnables = missionData?.items.find(
+          const itemThatEnables = story?.items.find(
             (item) =>
               item.usage === "enableChoice" &&
               item.usageData?.enablesChoiceId === choice.id
           );
           if (itemThatEnables) {
-            return playerItems.includes(itemThatEnables.id);
+            return playerItems.includes(itemThatEnables.key);
           }
           return true;
         });
@@ -337,18 +340,17 @@ export default function GameScreen() {
           setShowChoiceModal(true);
         }
       } else {
-        setCurrentMissionIndex(currentMissionIndex + 1);
+        advanceToNextMission();
         setIsOpenModal(true);
       }
     }
   }, [
     pendingMissionAdvance,
-    currentMissionIndex,
     currentMission,
-    missionData,
+    story,
     playerItems,
     addItem,
-    setCurrentMissionIndex,
+    advanceToNextMission,
   ]);
 
   // Render mission content with HTML support
@@ -376,9 +378,7 @@ export default function GameScreen() {
             </Text>
           </View>
         )}
-        <Text className="mt-4 text-sm text-map-white/70">
-          Mission {currentMissionIndex + 1} of {missionData?.missions.length}
-        </Text>
+        <Text className="mt-4 text-sm text-map-white/70">{mission.name}</Text>
       </View>
     );
   };
@@ -391,15 +391,15 @@ export default function GameScreen() {
         onClose={() => setIsOpenModal(false)}
         missionName={currentMission?.name}
       >
-        {isLoadingMissions ? (
+        {isLoadingStory ? (
           <View className="items-center justify-center p-4">
             <ActivityIndicator color="#60a5fa" />
             <Text className="ml-2 text-blue-200 mt-2">Loading mission...</Text>
           </View>
-        ) : missionError ? (
+        ) : storyError ? (
           <View className="p-4">
             <Text className="text-red-200">
-              Error loading mission: {missionError}
+              Error loading mission: {storyError}
             </Text>
           </View>
         ) : currentMission ? (

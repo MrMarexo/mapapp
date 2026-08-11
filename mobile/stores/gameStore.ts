@@ -1,201 +1,162 @@
-import { create } from 'zustand';
-import { missionsApi, progressApi } from '@/services/api';
-import type { Mission, Item, MissionData, GameProgress, Choice } from '@/types';
+import { create } from "zustand";
+import { storiesApi } from "@/services/api";
+import type { StoryDetail, UnlockedMission } from "@/types";
 
 interface GameState {
-  // Mission data from backend
-  missionData: MissionData | null;
-  isLoadingMissions: boolean;
-  missionError: string | null;
+  story: StoryDetail | null;
+  isLoadingStory: boolean;
+  storyError: string | null;
 
-  // Current game state
-  currentMissionIndex: number;
+  currentMissionKey: string | null;
   playerItems: string[];
   playerChoices: string[];
   tempSearchRadiusBonus: number;
 
-  // UI state
   isSearching: boolean;
   isUpdatingLocation: boolean;
 }
 
 interface GameActions {
-  // Data fetching
-  fetchMissionData: () => Promise<void>;
-  fetchProgress: () => Promise<void>;
-
-  // Game progress
-  setCurrentMissionIndex: (index: number) => void;
-  advanceToMission: (missionKey: string) => void;
-  addItem: (itemId: string) => void;
-  removeItem: (itemId: string) => void;
+  loadStory: (storyKey: string) => Promise<void>;
+  setCurrentMissionKey: (key: string) => void;
+  advanceToNextMission: () => void;
+  addItem: (itemKey: string) => void;
+  removeItem: (itemKey: string) => void;
   addChoice: (choiceId: string) => void;
   setTempSearchRadiusBonus: (bonus: number) => void;
   saveProgress: () => Promise<void>;
-  resetProgress: () => Promise<void>;
-
-  // UI actions
+  reset: () => void;
   setIsSearching: (value: boolean) => void;
   setIsUpdatingLocation: (value: boolean) => void;
 }
 
 /**
- * Game store using Zustand
- * Manages mission data, player progress, and game state
+ * Play state for the currently selected story. The catalogue and which story is
+ * selected live in storyStore.
  */
 export const useGameStore = create<GameState & GameActions>((set, get) => ({
-  // Initial state
-  missionData: null,
-  isLoadingMissions: false,
-  missionError: null,
-  currentMissionIndex: 0,
+  story: null,
+  isLoadingStory: false,
+  storyError: null,
+  currentMissionKey: null,
   playerItems: [],
   playerChoices: [],
   tempSearchRadiusBonus: 0,
   isSearching: false,
   isUpdatingLocation: false,
 
-  /**
-   * Fetch mission data from backend
-   */
-  fetchMissionData: async () => {
-    set({ isLoadingMissions: true, missionError: null });
-
+  /** Loads a story and the player's progress in it, together. */
+  loadStory: async (storyKey: string) => {
+    set({ isLoadingStory: true, storyError: null });
     try {
-      const data = await missionsApi.getAll();
-      set({ missionData: data, isLoadingMissions: false });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to load missions';
-      set({ missionError: message, isLoadingMissions: false });
-    }
-  },
-
-  /**
-   * Fetch user's progress from backend
-   */
-  fetchProgress: async () => {
-    try {
-      const progress = await progressApi.get();
+      const [story, progress] = await Promise.all([
+        storiesApi.get(storyKey),
+        storiesApi.getProgress(storyKey),
+      ]);
       set({
-        currentMissionIndex: progress.currentMissionIndex,
+        story,
+        currentMissionKey: progress.currentMissionKey,
         playerItems: progress.playerItems,
         playerChoices: progress.playerChoices,
+        tempSearchRadiusBonus: 0,
+        isLoadingStory: false,
       });
     } catch (error) {
-      console.error('Failed to fetch progress:', error);
-      // Don't throw - game can continue with default progress
+      set({
+        storyError:
+          error instanceof Error ? error.message : "Failed to load story",
+        isLoadingStory: false,
+      });
     }
   },
 
-  /**
-   * Set current mission index
-   */
-  setCurrentMissionIndex: (index: number) => {
-    set({ currentMissionIndex: index });
-    // Auto-save progress
+  setCurrentMissionKey: (key: string) => {
+    set({ currentMissionKey: key });
     get().saveProgress();
   },
 
   /**
-   * Advance to mission by key
+   * Moves to the next unlocked mission in order. Does nothing at the end of the
+   * unlocked run - the story detail screen surfaces the upgrade prompt instead.
    */
-  advanceToMission: (missionKey: string) => {
-    const { missionData } = get();
-    if (!missionData) return;
+  advanceToNextMission: () => {
+    const { story, currentMissionKey } = get();
+    if (!story) return;
 
-    const index = missionData.missions.findIndex((m) => m.key === missionKey);
-    if (index !== -1) {
-      set({ currentMissionIndex: index });
-      get().saveProgress();
-    }
-  },
+    const unlocked = story.missions.filter((m) => !m.locked);
+    const index = unlocked.findIndex((m) => m.key === currentMissionKey);
+    const next = index >= 0 ? unlocked[index + 1] : unlocked[0];
+    if (!next) return;
 
-  /**
-   * Add item to player inventory
-   */
-  addItem: (itemId: string) => {
-    set((state) => {
-      if (state.playerItems.includes(itemId)) return state;
-      return { playerItems: [...state.playerItems, itemId] };
-    });
+    set({ currentMissionKey: next.key });
     get().saveProgress();
   },
 
-  /**
-   * Remove item from player inventory
-   */
-  removeItem: (itemId: string) => {
+  addItem: (itemKey: string) => {
+    set((state) =>
+      state.playerItems.includes(itemKey)
+        ? state
+        : { playerItems: [...state.playerItems, itemKey] }
+    );
+    get().saveProgress();
+  },
+
+  removeItem: (itemKey: string) => {
     set((state) => ({
-      playerItems: state.playerItems.filter((id) => id !== itemId),
+      playerItems: state.playerItems.filter((key) => key !== itemKey),
     }));
     get().saveProgress();
   },
 
-  /**
-   * Record a player choice
-   */
   addChoice: (choiceId: string) => {
-    set((state) => {
-      if (state.playerChoices.includes(choiceId)) return state;
-      return { playerChoices: [...state.playerChoices, choiceId] };
-    });
+    set((state) =>
+      state.playerChoices.includes(choiceId)
+        ? state
+        : { playerChoices: [...state.playerChoices, choiceId] }
+    );
     get().saveProgress();
   },
 
-  /**
-   * Set temporary search radius bonus
-   */
   setTempSearchRadiusBonus: (bonus: number) => {
     set({ tempSearchRadiusBonus: bonus });
   },
 
-  /**
-   * Save progress to backend
-   */
   saveProgress: async () => {
-    const { currentMissionIndex, playerItems, playerChoices } = get();
+    const { story, currentMissionKey, playerItems, playerChoices } = get();
+    if (!story || !currentMissionKey) return;
 
     try {
-      await progressApi.update({
-        currentMissionIndex,
+      await storiesApi.saveProgress(story.key, {
+        currentMissionKey,
         playerItems,
         playerChoices,
       });
     } catch (error) {
-      console.error('Failed to save progress:', error);
+      console.error("Failed to save progress:", error);
     }
   },
 
-  /**
-   * Reset game progress
-   */
-  resetProgress: async () => {
-    try {
-      await progressApi.reset();
-      set({
-        currentMissionIndex: 0,
-        playerItems: [],
-        playerChoices: [],
-        tempSearchRadiusBonus: 0,
-      });
-    } catch (error) {
-      console.error('Failed to reset progress:', error);
-      throw error;
-    }
+  reset: () => {
+    set({
+      story: null,
+      currentMissionKey: null,
+      playerItems: [],
+      playerChoices: [],
+      tempSearchRadiusBonus: 0,
+      storyError: null,
+    });
   },
 
-  /**
-   * Set searching state
-   */
-  setIsSearching: (value: boolean) => {
-    set({ isSearching: value });
-  },
-
-  /**
-   * Set location updating state
-   */
-  setIsUpdatingLocation: (value: boolean) => {
-    set({ isUpdatingLocation: value });
-  },
+  setIsSearching: (value: boolean) => set({ isSearching: value }),
+  setIsUpdatingLocation: (value: boolean) => set({ isUpdatingLocation: value }),
 }));
 
+/** Narrows the current mission to an unlocked one, or null. */
+export function selectCurrentMission(
+  story: StoryDetail | null,
+  currentMissionKey: string | null
+): UnlockedMission | null {
+  if (!story || !currentMissionKey) return null;
+  const mission = story.missions.find((m) => m.key === currentMissionKey);
+  return mission && !mission.locked ? mission : null;
+}
