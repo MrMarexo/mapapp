@@ -38,9 +38,21 @@ export function isChoiceLocked(
  * true. Ownership is found by checking which mission's `choices` contains
  * that id - narrowing on the `choices` key's presence rather than on
  * `locked` itself, so the mission's real `locked` value (not the type
- * system's assumption about it) is what gets returned. A choice id found on
- * no mission at all is not locked, for the same degrade-safely reason as
- * `isChoiceLocked`.
+ * system's assumption about it) is what gets returned.
+ *
+ * When the id is not found on any mission in the list, that is NOT the same
+ * "typo, degrade safely" situation as `isChoiceLocked`'s missing-mission
+ * case. A locked mission carries no `choices` at all (see
+ * backend/src/lib/entitlement.ts) - every mission whose choices we could
+ * actually search was, by definition, unlocked. So an id findable nowhere
+ * has only two possible explanations: it is a genuine typo (the story
+ * contains no locked missions at all, so nothing was hidden from this
+ * search), or it lives on one of the missions this search could not see
+ * into (the story does contain a locked mission). Do not "simplify" this to
+ * `return false` - that reintroduces the exact bug this predicate exists to
+ * fix: an `enableChoice` item whose door is a locked mission (e.g.
+ * `cathedral_key` / `hidden_chamber` / the paid `petrov`) would silently
+ * read as "not locked" again.
  */
 export function isItemEffectLocked(
   item: Item,
@@ -58,5 +70,9 @@ export function isItemEffectLocked(
     }
   }
 
-  return false;
+  // Not found anywhere searchable. If the story has no locked missions,
+  // everything was searchable and this is a typo - not locked. If the story
+  // does have a locked mission, the id must live there, invisible to us -
+  // locked.
+  return missions.some((m) => m.locked);
 }

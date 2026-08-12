@@ -128,7 +128,29 @@ describe("isItemEffectLocked", () => {
     expect(isItemEffectLocked(item, missions)).toBe(false);
   });
 
-  it("is false for an item whose enablesChoiceId matches no choice", () => {
+  it("is locked when the id is found nowhere but a locked mission exists - the cathedral_key case", () => {
+    // Locked missions carry no `choices` at all, so this is exactly what a
+    // free-tier client's story payload looks like for cathedral_key /
+    // hidden_chamber / the paid petrov: `missions` here already contains
+    // `lockedMission` with no choices field, so the search cannot find
+    // "hidden_chamber" anywhere - yet it must still resolve to locked,
+    // because a locked mission is present to have hidden it.
+    const item: Item = {
+      key: "cathedral_key",
+      name: "Cathedral Key",
+      description: "Opens a hidden chamber.",
+      type: "permanent",
+      usage: "enableChoice",
+      usageData: { enablesChoiceId: "hidden_chamber" },
+    };
+
+    expect(isItemEffectLocked(item, missions)).toBe(true);
+  });
+
+  it("is false for an item whose enablesChoiceId matches no choice, when there is no locked mission to have hidden it", () => {
+    // No locked mission anywhere in the story means every mission's choices
+    // were searchable, so an unfindable id is a genuine typo, not a paywall.
+    const noLockedMissions: StoryMission[] = [unlockedMission];
     const item: Item = {
       key: "cathedral_key",
       name: "Cathedral Key",
@@ -138,6 +160,6 @@ describe("isItemEffectLocked", () => {
       usageData: { enablesChoiceId: "nonexistent_choice" },
     };
 
-    expect(isItemEffectLocked(item, missions)).toBe(false);
+    expect(isItemEffectLocked(item, noLockedMissions)).toBe(false);
   });
 });

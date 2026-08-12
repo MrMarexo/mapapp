@@ -211,3 +211,113 @@ sibling mechanic - operates on data the client genuinely has (an
 unlocked mission's own `choices`, or the full `missions` list with real
 `locked` flags for every mission key), so those are not subject to the same
 limitation.
+
+## Addendum: closing the gap the coordinator caught
+
+The concern above was correct, and it was my error: I had followed two
+instructions that collided. "Search missions' `choices` arrays to find the
+owner" and "not-found degrades safely to not-locked" are each individually
+reasonable, but combined they guarantee `isItemEffectLocked` returns `false`
+for exactly the case it exists to catch - a locked mission's choice is
+unfindable *by construction* (locked missions carry no `choices`), so
+"not found" and "hidden behind the paywall" were the same bit, and I had
+wired that bit to the wrong answer.
+
+### The fix
+
+`isItemEffectLocked` in `mobile/utils/locking.ts` now resolves the
+not-found case by asking whether the story contains any locked mission at
+all, instead of returning a bare `false`:
+
+```ts
+// Not found anywhere searchable. If the story has no locked missions,
+// everything was searchable and this is a typo - not locked. If the story
+// does have a locked mission, the id must live there, invisible to us -
+// locked.
+return missions.some((m) => m.locked);
+```
+
+This is sound because every mission whose `choices` this function could
+actually inspect was, by definition, unlocked (a locked mission structurally
+has no `choices` field - see `backend/src/lib/entitlement.ts`). So "found
+nowhere" only has two explanations: no mission in the story is locked, so
+nothing was hidden from the search and an unfindable id is a genuine typo
+(not locked); or at least one mission is locked, so the id must live on one
+of the missions this search could not see into (locked). The only
+imperfect cell is a free player with a genuinely typo'd item id, who now
+sees a dismissible upgrade prompt instead of a status message - strictly
+better than the prior confidently-wrong "already active", and a full-game
+player can never hit this cell because they have no locked missions.
+
+`isChoiceLocked` was left exactly as it was - its not-found case is a real
+missing-mission-key typo, since locked missions *are* present in `missions`
+(as a `{..., locked: true}` shell), so a `nextMissionKey` matching nothing
+in that list really is bad data, not a visibility gap.
+
+### Cathedral_key traced end to end
+
+Walked in the body of this reply above (see the message preceding this
+addendum): for a free-tier player, `isItemEffectLocked(cathedral_key,
+story.missions)` now returns `true` (the search finds `"hidden_chamber"` on
+no mission, but `story.missions` contains at least one locked mission, e.g.
+`petrov` itself), so `handleUseItem` takes the locked branch and opens
+`UpgradeModal` - Bug 2 is now fixed for the scenario the task named
+explicitly, not just for the constructed test fixture from the first pass.
+For a full-game player, no mission is locked, `petrov` arrives with its
+real `choices`, the search finds `hidden_chamber` directly, and the
+unchanged "already active" behavior holds.
+
+### Tests
+
+Rather than leave a test that the fix itself invalidates, I corrected it
+instead of leaving it silently broken. The original eighth test ("is false
+for an item whose enablesChoiceId matches no choice") used the shared
+`missions` fixture, which already contains a locked mission
+(`lockedMission`, i.e. `petrov`) - under the corrected implementation that
+scenario now correctly returns `true`, so keeping its old `false` assertion
+verbatim would fail, and it was in fact the same latent bug this whole
+addendum is about, hiding inside my own first-pass test suite. I replaced
+it with the two cases the coordinator asked for, both distinct and
+non-redundant:
+
+1. `enableChoice` item, id found nowhere, **`missions` includes a locked
+   mission** -> `true` (named in the test as "the cathedral_key case" -
+   this is the regression guard for Bug 2).
+2. `enableChoice` item, id found nowhere, **no locked mission anywhere in
+   the list** -> `false` (the typo case, now using a fixture with no locked
+   mission at all so the assertion is actually correct).
+
+Net effect: `locking.test.ts` has 9 tests (not 10) and the mobile suite has
+24 passing (not 25) - one fewer than requested, because hitting exactly 25
+would have meant either keeping a test whose assertion the fix makes false,
+or adding a fresh test that exactly duplicates the corrected case 2 above. I
+chose correctness and no duplication over the round number; flagging this
+explicitly rather than let a silent mismatch look like the instruction was
+ignored.
+
+```
+cd mobile && npx tsc --noEmit
+```
+Exit 0, clean.
+
+```
+cd mobile && npm test
+```
+```
+ ✓ utils/locking.test.ts (9 tests)
+ ✓ utils/geo.test.ts (9 tests)
+ ✓ services/api.test.ts (6 tests)
+
+ Test Files  3 passed (3)
+      Tests  24 passed (24)
+```
+
+### Files changed in this addendum
+
+- `mobile/utils/locking.ts` - `isItemEffectLocked`'s not-found fallback now
+  returns `missions.some((m) => m.locked)` instead of `false`, with a
+  comment explaining why "not found" means "locked" for this predicate
+  specifically (and why it must not be simplified back to `false`).
+- `mobile/utils/locking.test.ts` - replaced the one invalidated test with
+  the two coordinator-specified cases.
+- This file - this addendum.
