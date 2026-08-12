@@ -25,6 +25,12 @@ No story is affected today — both clue-bearing items (`encrypted_note`,
 time a clue item is authored for a paid mission, and nothing in the code or the
 seed will complain.
 
+**Narrower than it first appeared, and not to be "fixed" by restricting items —
+see the resolved decision below.** The remaining question is only whether a clue
+item granted by a *paid* mission should have its `clueText` withheld from players
+who have not paid. Everything else about sending items to everyone is now
+deliberate.
+
 ### 2. `playerItems` is validated against the whole story, not against what you own
 
 `PUT /api/stories/:key/progress` checks that each claimed item key belongs to the
@@ -32,10 +38,39 @@ story, not that the player could have obtained it. A free player can therefore
 claim an item only a paid mission grants, self-granting its ability
 (`broadenSearch`, `showClue`, `enableChoice`). No paid content leaks.
 
-**These two share one fix.** Validating `playerItems` against items granted by
-unlocked missions, and sending only those items, closes both — and it is verbatim
-the fallback rule the design spec already wrote down. Worth deciding before the
-payment work, because payment makes the incentive to cheat real.
+**Accepted, not a defect.** See the resolved decision below: the permissive
+validation is what makes the intended teaser mechanic work. Tightening it would
+break legitimate play.
+
+## Resolved decision: free players may hold items for paid content
+
+Decided by the project owner on 2026-08-12, reversing an earlier recommendation
+in this file.
+
+A free player finding a key for a door they cannot open yet is **intentional** —
+it creates desire to buy the full game. So:
+
+- Items are sent to every player regardless of entitlement, and that stays.
+- `playerItems` validation stays permissive, because a player legitimately holds
+  items whose use lies in paid missions.
+- The earlier recommendation here — validate claims against unlocked missions and
+  send only those items — is **withdrawn**. It would have broken the mechanic.
+
+What that requires instead is that hitting a locked door be handled gracefully:
+tapping a choice or using an item that leads into paid content should surface the
+upgrade prompt rather than failing silently, and locked choices should be visibly
+marked before being tapped.
+
+Three bugs block the mechanic. They are known, reproduced, and being fixed:
+
+- A choice whose `nextMissionKey` named a locked mission silently did nothing,
+  after already recording the choice and granting its item. This was live in the
+  shipped seed: `butchers_whisper` is granted on the free `zelnak` mission and
+  unlocks a choice there that jumps to the paid `market_secret`.
+- `enableChoice` items reported "Item effect is already active!" even when their
+  door was a paid mission.
+- Consumables were removed before their effect was applied, so one could be
+  destroyed for nothing.
 
 ### 3. The upgrade moment is a dead end
 
@@ -47,6 +82,13 @@ The drawer's only story action is "Change story", which clears the selection.
 `UpgradeModal` is built and wired into the story detail screen. Whether to
 surface it at this moment, and how insistent it should be, is a product decision
 that was deliberately not made by an agent.
+
+**Partly answered.** The owner has decided the prompt should appear when a player
+hits a locked door — a choice or item leading into paid content — on the reasoning
+that a player who has just discovered the door themselves is the most earned sales
+moment available. Still open is the *other* moment: finishing the last free mission
+of a story, which remains honest copy with no prompt and no route back to the
+locked mission list.
 
 ### 4. Two smaller ones
 
