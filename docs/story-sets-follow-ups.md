@@ -56,12 +56,26 @@ it creates desire to buy the full game. So:
 - The earlier recommendation here — validate claims against unlocked missions and
   send only those items — is **withdrawn**. It would have broken the mechanic.
 
-What that requires instead is that hitting a locked door be handled gracefully:
-tapping a choice or using an item that leads into paid content should surface the
-upgrade prompt rather than failing silently, and locked choices should be visibly
-marked before being tapped.
+What that requires instead is that hitting a locked door be handled gracefully.
+Implemented in `5902d32` and `58026ee`: tapping a choice or using an item that
+leads into paid content surfaces the upgrade prompt rather than failing silently,
+locked choices are visibly marked with a lock before being tapped, and neither
+path mutates anything — no choice recorded, no item granted, no consumable burned,
+and the remaining choices stay available once the prompt is dismissed.
 
-Three bugs block the mechanic. They are known, reproduced, and being fixed:
+The decision logic lives in two pure predicates in `mobile/utils/locking.ts`
+(`isChoiceLocked`, `isItemEffectLocked`) with nine unit tests, deliberately kept
+out of the screen so it is testable.
+
+One subtlety worth preserving if that file is ever edited: a locked mission is
+sent to the client without its `choices`, so when `isItemEffectLocked` cannot find
+an `enablesChoiceId` anywhere, that is evidence the choice is *behind the paywall*,
+not evidence of a typo — unless the story has no locked missions at all, in which
+case everything was searchable and it really is a typo. Both branches are tested.
+The first implementation got this backwards and reported "already active" for
+exactly the case the predicate exists to catch.
+
+Three bugs blocked the mechanic and were fixed:
 
 - A choice whose `nextMissionKey` named a locked mission silently did nothing,
   after already recording the choice and granting its item. This was live in the
