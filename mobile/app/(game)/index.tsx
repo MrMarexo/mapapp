@@ -22,10 +22,12 @@ import {
   ChoiceActionModal,
   BackpackModal,
   LoadingModal,
+  UpgradeModal,
 } from "@/components/Modal";
 import { useGameStore, selectCurrentMission } from "@/stores/gameStore";
 import { useStoryStore } from "@/stores/storyStore";
 import { useLocation, calculateDistance } from "@/hooks/useLocation";
+import { isChoiceLocked, isItemEffectLocked } from "@/utils/locking";
 import type { Choice, Item, SearchPopupState } from "@/types";
 
 /**
@@ -60,6 +62,13 @@ export default function GameScreen() {
   const [choiceActionMessage, setChoiceActionMessage] = useState("");
   const [showBackpackModal, setShowBackpackModal] = useState(false);
   const [showDrawer, setShowDrawer] = useState(false);
+  // Surfaced whenever a choice or item's effect leads into a locked mission -
+  // the "hitting a locked door" moment. Deliberately mutates no game state:
+  // it is only ever shown, never a step in advancing the game.
+  const [showUpgradeModal, setShowUpgradeModal] = useState(false);
+  const [upgradeMissionName, setUpgradeMissionName] = useState<
+    string | undefined
+  >(undefined);
   // Set when the player has reached the current mission's target. Completing a
   // mission always grants its item and offers its choices, whether or not there
   // is a further unlocked mission to move on to.
@@ -226,6 +235,21 @@ export default function GameScreen() {
    */
   const handleChoiceSelect = useCallback(
     (choice: Choice) => {
+      // A choice leading to a locked mission is a "found the key, but the
+      // door is locked" moment - the sales-earning moment the owner decided
+      // to surface, not a silent dead end. Nothing about this choice is
+      // recorded: the player must be free to pick a different one once they
+      // dismiss the prompt, so pendingChoices/showChoiceModal are untouched.
+      if (story && isChoiceLocked(choice, story.missions)) {
+        const target = story.missions.find(
+          (m) => m.key === choice.nextMissionKey
+        );
+        setShowChoiceModal(false);
+        setUpgradeMissionName(target?.name);
+        setShowUpgradeModal(true);
+        return;
+      }
+
       addChoice(choice.id);
 
       if (choice.givesItem) {
@@ -285,9 +309,20 @@ export default function GameScreen() {
     (item: Item) => {
       if (!item.usage || !story) return;
 
-      if (item.type === "consumable") {
-        removeItem(item.key);
+      // The item's effect is a door only a paid mission opens - the same
+      // sales-earning moment as a locked choice, and just as deliberately
+      // mutates nothing: the item stays in the backpack, unconsumed.
+      if (isItemEffectLocked(item, story.missions)) {
+        setShowBackpackModal(false);
+        setUpgradeMissionName(undefined);
+        setShowUpgradeModal(true);
+        return;
       }
+
+      // Consumed only below, once its effect has actually applied - never
+      // for an item whose effect this switch does not reach or does not act
+      // on, so nothing is destroyed for nothing.
+      let effectApplied = false;
 
       switch (item.usage) {
         case "broadenSearch":
@@ -299,6 +334,7 @@ export default function GameScreen() {
               message: `Search radius increased by ${item.usageData.searchRadiusBonus}m!`,
             });
             setTimeout(() => setTempSearchRadiusBonus(0), 60000);
+            effectApplied = true;
           }
           break;
         case "showClue":
@@ -308,6 +344,7 @@ export default function GameScreen() {
               type: "success",
               message: `🔍 Clue: ${item.usageData.clueText}`,
             });
+            effectApplied = true;
           }
           break;
         case "enableChoice":
@@ -316,7 +353,12 @@ export default function GameScreen() {
             type: "success",
             message: "Item effect is already active!",
           });
+          effectApplied = true;
           break;
+      }
+
+      if (item.type === "consumable" && effectApplied) {
+        removeItem(item.key);
       }
 
       setShowBackpackModal(false);
@@ -452,8 +494,23 @@ export default function GameScreen() {
       <ChoiceModal
         isOpen={showChoiceModal}
         choices={pendingChoices}
+        missions={story?.missions ?? []}
         onChoiceSelect={handleChoiceSelect}
         title="Choose Your Path"
+      />
+
+      {/* Upgrade Modal - surfaced when a choice or item's effect leads into
+          a locked mission. Dismissing it reopens the choice modal when there
+          were still pending choices to pick from. */}
+      <UpgradeModal
+        isOpen={showUpgradeModal}
+        onClose={() => {
+          setShowUpgradeModal(false);
+          if (pendingChoices.length > 0) {
+            setShowChoiceModal(true);
+          }
+        }}
+        missionName={upgradeMissionName}
       />
 
       {/* Choice Action Modal */}
