@@ -75,9 +75,38 @@ instead of pushing. `mobile/app/(stories)/[key].tsx`, `mobile/components/Drawer.
 
 ---
 
+## Changes requested
+
+### 4. Move the search-area toggle into settings
+
+The rightmost button in the game's bottom bar (the `Radar` icon) toggles the
+search-radius circle on the map. Remove it: the bar is for actions, and this is
+a preference the player sets once and forgets.
+
+- Remove the button from `mobile/app/(game)/index.tsx` (around line 633) and
+  drop the `Radar` import.
+- Keep the circle **on by default** — `showRadiusCircle` already defaults to
+  `true`, so removing the button preserves today's behaviour.
+- Move the toggle into a settings screen, persisted so it survives a relaunch.
+
+There is no settings screen yet. The drawer already has a Settings item but it
+is **commented out** and its `onPress` is a no-op
+(`mobile/components/Drawer.tsx`, around line 213). So this needs:
+
+- a settings screen under `mobile/app/(game)/settings.tsx`, alongside the
+  existing `profile.tsx`
+- the drawer entry uncommented and pointed at it
+- a small preferences store persisting through the existing storage adapter
+  (`mobile/services/storage.ts`), keyed per user like the content cache
+
+Worth deciding when it is built: whether any other preferences belong there at
+the same time, so the screen is not built twice.
+
+---
+
 ## Test gaps
 
-### 4. No component testing at all
+### 5. No component testing at all
 
 The app has no React Testing Library setup, so nothing that lives in a screen
 or component is tested. Every defect found on device so far has been in that
@@ -94,13 +123,13 @@ Two specific things waiting on it:
 
 ## Deferred by decision
 
-### 5. NetInfo for sync triggers
+### 6. NetInfo for sync triggers
 
 Sync currently fires on app-foreground, story-open, and after any successful
 network call. A real "signal returned" event would sync sooner. Add it if the current
 triggers feel slow in practice.
 
-### 6. Device clock skew under newest-wins
+### 7. Device clock skew under newest-wins
 
 Progress conflicts are resolved by the phone's clock. A device set in the past
 can have its writes rejected forever; the future case is already clamped
@@ -110,11 +139,11 @@ instead of timestamps.
 Detail: `backend/src/lib/progressConflict.ts` and the offline spec's
 "TODO: device clock skew".
 
-### 7. Offline map tiles
+### 8. Offline map tiles
 
 Job 3 of the original five-job decomposition. Gated on item 2 above.
 
-### 8. Cache eviction
+### 9. Cache eviction
 
 Nothing prunes old cached stories. At ~6 KB a story this is not a problem yet;
 it becomes one at a few hundred.
@@ -123,7 +152,7 @@ it becomes one at a few hundred.
 
 ## Features not started
 
-### 9. Findable map items
+### 10. Findable map items
 
 Your original request, deliberately deferred so it could be built on top of the
 offline cache rather than needing its own. **All seven design decisions are
@@ -142,7 +171,7 @@ without paying, so `serializeItem` must count it when deciding whether to send
 `usageData.clueText` — or free players get an item they legitimately own with
 its clue stripped.
 
-### 10. Payment
+### 11. Payment
 
 Job 4. Real in-app purchase through Apple and Google, receipt validation,
 restore purchases. Gating is already real and enforced server-side; only the
