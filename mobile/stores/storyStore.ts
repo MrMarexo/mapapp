@@ -22,6 +22,7 @@ interface StoryActions {
   fetchStories: () => Promise<void>;
   selectStory: (key: string) => Promise<void>;
   clearSelection: () => Promise<void>;
+  reset: () => Promise<void>;
   restoreSelection: () => Promise<string | null>;
   computeNearest: (location: Coordinates | null) => void;
 }
@@ -57,6 +58,27 @@ export const useStoryStore = create<StoryState & StoryActions>((set, get) => ({
 
   clearSelection: async () => {
     set({ selectedStoryKey: null });
+    await SecureStore.deleteItemAsync(SELECTED_STORY_KEY);
+  },
+
+  /**
+   * Returns the store to its launch state. For logout specifically: the
+   * catalogue is per-player data (`started`, `currentMissionKey`), so leaving
+   * it behind would show the next account on this device the previous
+   * player's progress badges until a fetch replaces them - and indefinitely
+   * if that fetch is slow or fails, which an offline launch makes normal.
+   *
+   * Distinct from clearSelection, which deliberately keeps the catalogue so
+   * "Change story" can show the list it just came from.
+   */
+  reset: async () => {
+    set({
+      stories: [],
+      isLoading: false,
+      error: null,
+      selectedStoryKey: null,
+      nearestStoryKey: null,
+    });
     await SecureStore.deleteItemAsync(SELECTED_STORY_KEY);
   },
 

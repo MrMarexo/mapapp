@@ -137,10 +137,12 @@ export const useAuthStore = create<AuthState & AuthActions>((set, get) => ({
       console.error('Failed to clear secure storage:', error);
     }
 
+    // reset, not clearSelection: the catalogue carries per-player progress
+    // and must not outlive the session that fetched it.
     try {
-      await useStoryStore.getState().clearSelection();
+      await useStoryStore.getState().reset();
     } catch (error) {
-      console.error('Failed to clear story selection:', error);
+      console.error('Failed to clear story state:', error);
     }
 
     useGameStore.getState().reset();

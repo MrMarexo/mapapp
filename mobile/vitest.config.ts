@@ -10,6 +10,10 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    include: ['utils/**/*.test.ts', 'services/**/*.test.ts'],
+    include: [
+      'utils/**/*.test.ts',
+      'services/**/*.test.ts',
+      'stores/**/*.test.ts',
+    ],
   },
 });
