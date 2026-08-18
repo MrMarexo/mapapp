@@ -1,11 +1,14 @@
 import { View, Text, TouchableOpacity } from "react-native";
 import { MapPin, Lock } from "lucide-react-native";
+import { DownloadBadge } from "@/components/DownloadBadge";
+import type { DownloadState } from "@/stores/downloadStore";
 import type { StorySummary } from "@/types";
 
 interface StoryCardProps {
   story: StorySummary;
   isNearest: boolean;
   distanceMeters: number | null;
+  downloadState?: DownloadState;
   onPress: () => void;
 }
 
@@ -21,6 +24,7 @@ export function StoryCard({
   story,
   isNearest,
   distanceMeters,
+  downloadState = "not-downloaded",
   onPress,
 }: StoryCardProps) {
   const paidCount = story.missionCount - story.freeMissionCount;
@@ -60,6 +64,7 @@ export function StoryCard({
         {story.started && (
           <Text className="text-xs text-blue-300">In progress</Text>
         )}
+        <DownloadBadge state={downloadState} />
       </View>
     </TouchableOpacity>
   );

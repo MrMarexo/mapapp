@@ -4,6 +4,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import { storiesApi } from "@/services/api";
 import { useStoryStore } from "@/stores/storyStore";
+import { useAuthStore } from "@/stores/authStore";
+import { useDownloadStore, downloadStateFor } from "@/stores/downloadStore";
 import { MissionRow } from "@/components/MissionRow";
 import { UpgradeModal } from "@/components/Modal";
 import { Button } from "@/components/Button";
@@ -20,6 +22,23 @@ export default function StoryDetailScreen() {
   const [progress, setProgress] = useState<StoryProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [lockedName, setLockedName] = useState<string | null>(null);
+  const entries = useDownloadStore((s) => s.entries);
+  const download = useDownloadStore((s) => s.download);
+  const removeDownload = useDownloadStore((s) => s.remove);
+  const summary = useStoryStore((s) => s.stories.find((x) => x.key === key));
+  const downloadState = downloadStateFor(entries, key);
+
+  const handleDownload = async () => {
+    const user = useAuthStore.getState().user;
+    if (!user || !summary) return;
+    await download(user.id, key, summary.contentVersion, user.ownsFullGame);
+  };
+
+  const handleDeleteDownload = async () => {
+    const user = useAuthStore.getState().user;
+    if (!user) return;
+    await removeDownload(user.id, key);
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -129,6 +148,40 @@ export default function StoryDetailScreen() {
             This story has no free missions. Unlock the full game to play it.
           </Text>
         )}
+
+        {/* Offline download. Deleting removes content only - progress is small
+            and precious, and freeing disk space must not cost the player
+            their place in the story. */}
+        <View className="mt-3">
+          {downloadState === "downloading" ? (
+            <View className="flex-row items-center justify-center gap-2 py-3">
+              <ActivityIndicator color="#f2e5d5" />
+              <Text className="text-map-white">Downloading…</Text>
+            </View>
+          ) : downloadState === "ready" ? (
+            <Button onPress={handleDeleteDownload} variant="outline" className="w-full">
+              <Text className="text-map-white">Remove download</Text>
+            </Button>
+          ) : downloadState === "update-available" ? (
+            <Button onPress={handleDownload} variant="secondary" className="w-full">
+              <Text className="text-map-white">Update download</Text>
+            </Button>
+          ) : (
+            <Button onPress={handleDownload} variant="outline" className="w-full">
+              <Text className="text-map-white">
+                {downloadState === "failed"
+                  ? "Retry download"
+                  : "Download for offline"}
+              </Text>
+            </Button>
+          )}
+
+          {downloadState === "failed" && entries[key]?.error && (
+            <Text className="text-sm text-red-300 mt-2 text-center">
+              {entries[key].error}
+            </Text>
+          )}
+        </View>
       </View>
     </SafeAreaView>
   );

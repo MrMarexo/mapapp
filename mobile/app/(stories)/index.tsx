@@ -5,6 +5,8 @@ import { router } from "expo-router";
 import { useStoryStore } from "@/stores/storyStore";
 import { useLocation } from "@/hooks/useLocation";
 import { StoryCard } from "@/components/StoryCard";
+import { useAuthStore } from "@/stores/authStore";
+import { useDownloadStore, downloadStateFor } from "@/stores/downloadStore";
 import { calculateDistance } from "@/utils/geo";
 
 /**
@@ -22,6 +24,8 @@ export default function StoryListScreen() {
     selectStory,
   } = useStoryStore();
   const { currentLocation } = useLocation();
+  const entries = useDownloadStore((s) => s.entries);
+  const reconcile = useDownloadStore((s) => s.reconcile);
 
   useEffect(() => {
     let cancelled = false;
@@ -45,6 +49,15 @@ export default function StoryListScreen() {
   useEffect(() => {
     computeNearest(currentLocation);
   }, [currentLocation, stories.length]);
+
+  // Reconcile what is on the phone against the catalogue the server sent.
+  // This is the only thing that surfaces "Update available".
+  useEffect(() => {
+    const user = useAuthStore.getState().user;
+    if (user && stories.length > 0) {
+      void reconcile(user.id, stories, user.ownsFullGame);
+    }
+  }, [stories, reconcile]);
 
   const handleSelect = async (key: string) => {
     await selectStory(key);
@@ -80,6 +93,7 @@ export default function StoryListScreen() {
               key={story.key}
               story={story}
               isNearest={story.key === nearestStoryKey}
+              downloadState={downloadStateFor(entries, story.key)}
               distanceMeters={
                 currentLocation
                   ? calculateDistance(currentLocation, {
