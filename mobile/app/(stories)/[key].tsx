@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { View, Text, ScrollView, ActivityIndicator } from "react-native";
+import { View, Text, ScrollView, ActivityIndicator, TouchableOpacity } from "react-native";
+import { ChevronLeft } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import { storiesApi } from "@/services/api";
@@ -32,6 +33,23 @@ export default function StoryDetailScreen() {
     const user = useAuthStore.getState().user;
     if (!user || !summary) return;
     await download(user.id, key, summary.contentVersion, user.ownsFullGame);
+  };
+
+  /**
+   * This screen is reachable from the story list *and* from the game drawer's
+   * "Story details". Without a back control the second route was a dead end:
+   * the only way out was Continue, which pushes another game screen on top of
+   * the one the player was already in.
+   *
+   * Falls back to the story list when there is nothing to pop - a deep link
+   * straight to this screen has no history behind it.
+   */
+  const handleBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+      return;
+    }
+    router.replace("/(stories)");
   };
 
   const handleDeleteDownload = async () => {
@@ -111,11 +129,22 @@ export default function StoryDetailScreen() {
         missionName={lockedName ?? undefined}
       />
 
-      <View className="px-4 pt-2 pb-3">
-        <Text className="font-handwriting text-3xl font-bold text-map-white">
-          {story.title}
-        </Text>
-        <Text className="text-sm text-map-white/70 mt-0.5">{story.city}</Text>
+      <View className="px-4 pt-2 pb-3 flex-row items-start gap-2">
+        <TouchableOpacity
+          onPress={handleBack}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          className="pt-1"
+        >
+          <ChevronLeft size={28} color="#f2e5d5" />
+        </TouchableOpacity>
+        <View className="flex-1">
+          <Text className="font-handwriting text-3xl font-bold text-map-white">
+            {story.title}
+          </Text>
+          <Text className="text-sm text-map-white/70 mt-0.5">{story.city}</Text>
+        </View>
       </View>
 
       <ScrollView
