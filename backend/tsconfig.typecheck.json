@@ -1,0 +1,13 @@
+{
+  // The build compiles src/ only (rootDir controls the dist/ layout), which
+  // left prisma/seed.ts unchecked by `npm run build` - a type error there
+  // shipped unnoticed until it was compiled by hand. This config checks
+  // everything that is not test code, and emits nothing.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": "."
+  },
+  "include": ["src/**/*", "prisma/**/*"],
+  "exclude": ["node_modules", "dist"]
+}

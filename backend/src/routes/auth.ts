@@ -28,11 +28,13 @@ function generateToken(userId: string, email: string): string {
     throw ApiError.internal('JWT secret not configured');
   }
 
-  return jwt.sign(
-    { userId, email },
-    secret,
-    { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
-  );
+  // JWT_EXPIRES_IN arrives as an unconstrained string at runtime, while the
+  // types narrow expiresIn to a template-literal union ('7d', '24h', ...).
+  // Only a cast can bridge that; an invalid value fails fast in jwt.sign.
+  const expiresIn = (process.env.JWT_EXPIRES_IN ||
+    '7d') as jwt.SignOptions['expiresIn'];
+
+  return jwt.sign({ userId, email }, secret, { expiresIn });
 }
 
 /**
