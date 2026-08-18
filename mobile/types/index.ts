@@ -38,6 +38,8 @@ export interface StorySummary {
   centerLng: number;
   missionCount: number;
   freeMissionCount: number;
+  /** Newest updatedAt across the story, its missions and its items. */
+  contentVersion: string;
   started: boolean;
   currentMissionKey?: string | null;
 }

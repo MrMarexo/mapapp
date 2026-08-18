@@ -54,6 +54,8 @@ model Mission {
   givesItem      String?
   isFree         Boolean @default(false)
   sortOrder      Int     @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @default(now()) @updatedAt
 
   @@unique([storyId, key])
   @@index([storyId, sortOrder])
@@ -69,6 +71,8 @@ model Item {
   type        String
   usage       String?
   usageData   Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
 
   @@unique([storyId, key])
 }

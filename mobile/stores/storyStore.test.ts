@@ -27,6 +27,7 @@ function story(key: string): StorySummary {
     centerLng: 16.6,
     missionCount: 3,
     freeMissionCount: 2,
+    contentVersion: "2026-01-01T00:00:00.000Z",
     started: false,
   };
 }

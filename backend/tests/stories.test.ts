@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { resetDb, createUser, tokenFor, createStory } from './helpers/db.js';
+import { prisma } from '../src/lib/prisma.js';
 
 const app = createApp();
 
@@ -280,5 +281,52 @@ describe('the paywall boundary still plays as a mission', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.playerItems).toEqual(['lamp']);
+  });
+});
+
+describe('GET /api/stories content version', () => {
+  beforeEach(async () => {
+    await resetDb();
+    await seedTwoStories();
+  });
+
+  it('carries a content version for every story', async () => {
+    const user = await createUser('version@test.dev');
+    const res = await request(app)
+      .get('/api/stories')
+      .set('Authorization', `Bearer ${tokenFor(user)}`);
+
+    expect(res.status).toBe(200);
+    for (const story of res.body) {
+      expect(typeof story.contentVersion).toBe('string');
+      expect(Number.isNaN(Date.parse(story.contentVersion))).toBe(false);
+    }
+  });
+
+  // The reason the timestamps went onto Mission and Item rather than relying
+  // on Story.updatedAt: editing one mission must move the story's version.
+  it('changes the version when a single mission is edited', async () => {
+    const user = await createUser('version2@test.dev');
+    const token = tokenFor(user);
+
+    const before = await request(app)
+      .get('/api/stories')
+      .set('Authorization', `Bearer ${token}`);
+    const versionBefore = before.body.find((s: { key: string }) => s.key === 'brno')
+      .contentVersion;
+
+    const story = await prisma.story.findUnique({ where: { key: 'brno' } });
+    await prisma.mission.updateMany({
+      where: { storyId: story!.id, key: 'a' },
+      data: { name: 'First, revised' },
+    });
+
+    const after = await request(app)
+      .get('/api/stories')
+      .set('Authorization', `Bearer ${token}`);
+    const versionAfter = after.body.find((s: { key: string }) => s.key === 'brno')
+      .contentVersion;
+
+    expect(versionAfter).not.toBe(versionBefore);
   });
 });

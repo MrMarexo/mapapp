@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
 import { ApiError } from '../middleware/errorHandler.js';
 import { authenticate, AuthRequest } from '../middleware/auth.js';
+import { contentVersionOf } from '../lib/contentVersion.js';
 import {
   isMissionUnlocked,
   serializeMission,
@@ -69,6 +70,7 @@ storiesRouter.get(
         orderBy: { sortOrder: 'asc' },
         include: {
           missions: { orderBy: { sortOrder: 'asc' } },
+          items: true,
           progress: { where: { userId: user.id } },
         },
       });
@@ -90,6 +92,7 @@ storiesRouter.get(
             centerLng: story.centerLng,
             missionCount: missions.length,
             freeMissionCount: missions.filter((m) => m.isFree).length,
+            contentVersion: contentVersionOf(story, story.missions, story.items),
             started: Boolean(stored),
             ...(currentMissionKey !== undefined ? { currentMissionKey } : {}),
           };
