@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import * as SecureStore from "expo-secure-store";
 import { useStoryStore } from "./storyStore";
+import { useAuthStore } from "./authStore";
+import { storiesApi } from "@/services/api";
+import * as cache from "@/services/contentCache";
 import type { StorySummary } from "@/types";
 
 vi.mock("expo-secure-store", () => ({
@@ -10,9 +13,19 @@ vi.mock("expo-secure-store", () => ({
 }));
 
 vi.mock("@/services/api", () => ({
-  storiesApi: { list: vi.fn(), get: vi.fn(), getProgress: vi.fn() },
+  storiesApi: { list: vi.fn(), get: vi.fn(), getProgress: vi.fn(), saveProgress: vi.fn() },
   authApi: { login: vi.fn(), register: vi.fn() },
   setUnauthorizedHandler: vi.fn(),
+}));
+
+vi.mock("@/services/contentCache", () => ({
+  readStory: vi.fn(async () => null),
+  writeStory: vi.fn(async () => undefined),
+  removeStory: vi.fn(async () => undefined),
+  readCatalogue: vi.fn(async () => null),
+  writeCatalogue: vi.fn(async () => undefined),
+  readProgress: vi.fn(async () => null),
+  writeProgress: vi.fn(async () => undefined),
 }));
 
 const STORAGE_KEY = "mapventure_selected_story";
@@ -121,5 +134,46 @@ describe("storyStore.reset vs clearSelection", () => {
     expect(useStoryStore.getState().stories).toEqual([]);
     expect(useStoryStore.getState().nearestStoryKey).toBeNull();
     expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith(STORAGE_KEY);
+  });
+});
+
+describe("storyStore.fetchStories offline", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useStoryStore.setState({ stories: [], error: null, isLoading: false });
+    useAuthStore.setState({
+      user: { id: "user-1", email: "a@test.dev", ownsFullGame: false },
+      token: "t",
+      isAuthenticated: true,
+    });
+  });
+
+  it("caches the catalogue after a successful fetch", async () => {
+    vi.mocked(storiesApi.list).mockResolvedValue([story("brno")]);
+
+    await useStoryStore.getState().fetchStories();
+
+    expect(cache.writeCatalogue).toHaveBeenCalledWith("user-1", [story("brno")]);
+  });
+
+  // Launching with no signal should show your stories, not an error screen.
+  it("falls back to the cached catalogue when the network fails", async () => {
+    vi.mocked(storiesApi.list).mockRejectedValue(new Error("offline"));
+    vi.mocked(cache.readCatalogue).mockResolvedValue([story("brno")]);
+
+    await useStoryStore.getState().fetchStories();
+
+    expect(useStoryStore.getState().stories).toHaveLength(1);
+    expect(useStoryStore.getState().error).toBeNull();
+  });
+
+  it("reports the error when the network fails and nothing is cached", async () => {
+    vi.mocked(storiesApi.list).mockRejectedValue(new Error("offline"));
+    vi.mocked(cache.readCatalogue).mockResolvedValue(null);
+
+    await useStoryStore.getState().fetchStories();
+
+    expect(useStoryStore.getState().stories).toEqual([]);
+    expect(useStoryStore.getState().error).toBe("offline");
   });
 });

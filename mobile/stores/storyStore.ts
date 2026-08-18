@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import * as SecureStore from "expo-secure-store";
 import { storiesApi } from "@/services/api";
+import { readCatalogue, writeCatalogue } from "@/services/contentCache";
+import { useAuthStore } from "@/stores/authStore";
 import {
   pickNearestStoryKey,
   resolveSelectedStoryKey,
@@ -40,10 +42,21 @@ export const useStoryStore = create<StoryState & StoryActions>((set, get) => ({
 
   fetchStories: async () => {
     set({ isLoading: true, error: null });
+    const userId = useAuthStore.getState().user?.id;
+
     try {
       const stories = await storiesApi.list();
       set({ stories, isLoading: false });
+      if (userId) await writeCatalogue(userId, stories);
     } catch (error) {
+      // A cached catalogue is a better answer than an error screen: launching
+      // with no signal should still show the stories on the phone.
+      const cached = userId ? await readCatalogue(userId) : null;
+      if (cached) {
+        set({ stories: cached, isLoading: false });
+        return;
+      }
+
       set({
         error: error instanceof Error ? error.message : "Failed to load stories",
         isLoading: false,
