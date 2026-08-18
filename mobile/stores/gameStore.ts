@@ -1,5 +1,7 @@
 import { create } from "zustand";
 import { storiesApi } from "@/services/api";
+import { readStory, readProgress } from "@/services/contentCache";
+import { useAuthStore } from "@/stores/authStore";
 import type { StoryDetail, UnlockedMission } from "@/types";
 
 interface GameState {
@@ -48,23 +50,54 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
   /** Loads a story and the player's progress in it, together. */
   loadStory: async (storyKey: string) => {
     set({ isLoadingStory: true, storyError: null });
+
+    const userId = useAuthStore.getState().user?.id;
+
+    // A downloaded story is pinned: it plays from the phone even on a perfect
+    // connection, and is never silently refetched - including when an update
+    // is available. Only an explicit update replaces it. Without this,
+    // "downloaded" would mean nothing.
+    const cached = userId ? await readStory(userId, storyKey) : null;
+
     try {
-      const [story, progress] = await Promise.all([
-        storiesApi.get(storyKey),
-        storiesApi.getProgress(storyKey),
-      ]);
+      const story = cached ? cached.payload : await storiesApi.get(storyKey);
+
+      // Progress is best-effort: a cached story must still open with no
+      // signal. Local progress wins when the server cannot be reached.
+      let progress = userId ? await readProgress(userId, storyKey) : null;
+      if (!progress) {
+        try {
+          const remote = await storiesApi.getProgress(storyKey);
+          progress = {
+            currentMissionKey: remote.currentMissionKey,
+            playerItems: remote.playerItems,
+            playerChoices: remote.playerChoices,
+            localUpdatedAt: remote.updatedAt ?? new Date().toISOString(),
+            dirty: false,
+          };
+        } catch (error) {
+          if (!cached) throw error;
+          progress = null;
+        }
+      }
+
       set({
         story,
-        currentMissionKey: progress.currentMissionKey,
-        playerItems: progress.playerItems,
-        playerChoices: progress.playerChoices,
+        currentMissionKey: progress?.currentMissionKey ?? null,
+        playerItems: progress?.playerItems ?? [],
+        playerChoices: progress?.playerChoices ?? [],
         tempSearchRadiusBonus: 0,
         isLoadingStory: false,
       });
     } catch (error) {
+      // Distinguish "we could not reach the server" from "this story is not
+      // on your phone" - the second has a fix the player can act on.
       set({
-        storyError:
-          error instanceof Error ? error.message : "Failed to load story",
+        storyError: cached
+          ? error instanceof Error
+            ? error.message
+            : "Failed to load story"
+          : "This story is not downloaded, and there is no connection. Download it while you have signal to play it offline.",
         isLoadingStory: false,
       });
     }
