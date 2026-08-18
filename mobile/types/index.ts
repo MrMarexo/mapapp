@@ -90,6 +90,8 @@ export interface StoryProgress {
 export interface User {
   id: string;
   email: string;
+  /** Drives the paywall client-side, and marks a download stale on purchase. */
+  ownsFullGame: boolean;
 }
 
 export interface AuthResponse {

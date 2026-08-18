@@ -35,7 +35,7 @@ describe("authStore.logout", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useAuthStore.setState({
-      user: { id: "u1", email: "first@test.dev" },
+      user: { id: "u1", email: "first@test.dev", ownsFullGame: false },
       token: "a-token",
       isAuthenticated: true,
     });

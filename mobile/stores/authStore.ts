@@ -5,11 +5,7 @@ import { authApi } from '@/services/api';
 // re-exports this file, so importing through it would be a circular import.
 import { useGameStore } from '@/stores/gameStore';
 import { useStoryStore } from '@/stores/storyStore';
-
-interface User {
-  id: string;
-  email: string;
-}
+import type { User } from '@/types';
 
 interface AuthState {
   user: User | null;

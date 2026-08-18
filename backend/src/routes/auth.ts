@@ -81,6 +81,7 @@ authRouter.post('/register', async (req: Request, res: Response, next: NextFunct
       user: {
         id: user.id,
         email: user.email,
+        ownsFullGame: user.ownsFullGame,
       },
       token,
     });
@@ -126,6 +127,7 @@ authRouter.post('/login', async (req: Request, res: Response, next: NextFunction
       user: {
         id: user.id,
         email: user.email,
+        ownsFullGame: user.ownsFullGame,
       },
       token,
     });
@@ -149,6 +151,7 @@ authRouter.get('/me', authenticate, async (req: AuthRequest, res: Response, next
       select: {
         id: true,
         email: true,
+        ownsFullGame: true,
         createdAt: true,
       },
     });
