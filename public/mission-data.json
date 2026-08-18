@@ -260,13 +260,5 @@
         }
       ]
     }
-  ],
-  "branches": {
-    "follow_money": ["zelnak", "hlavni"],
-    "ask_witnesses": ["petrov", "cathedral_mystery"],
-    "confront_butcher": ["hlavni"],
-    "watch_and_wait": ["market_secret"],
-    "trust_witness": ["tugendhat"],
-    "investigate_deeper": ["cathedral_mystery"]
-  }
+  ]
 }

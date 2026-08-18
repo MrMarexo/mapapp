@@ -2,6 +2,7 @@ import dotenv from 'dotenv';
 import { PrismaClient } from '@prisma/client';
 import * as fs from 'fs';
 import * as path from 'path';
+import { validateStory } from '../src/lib/seedValidation.js';
 
 dotenv.config();
 
@@ -44,25 +45,6 @@ interface SeedStory {
   missions: SeedMission[];
 }
 
-/**
- * Collects every item key a story's missions and choices refer to.
- */
-function referencedItemKeys(story: SeedStory): string[] {
-  const keys: string[] = [];
-  for (const mission of story.missions) {
-    if (mission.givesItem) keys.push(mission.givesItem);
-    const choices = (mission.choices ?? []) as Array<{
-      requiresItem?: string;
-      givesItem?: string;
-    }>;
-    for (const choice of choices) {
-      if (choice.requiresItem) keys.push(choice.requiresItem);
-      if (choice.givesItem) keys.push(choice.givesItem);
-    }
-  }
-  return keys;
-}
-
 async function main() {
   console.log('🌱 Starting database seed...');
 
@@ -71,29 +53,33 @@ async function main() {
     stories: SeedStory[];
   };
 
-  console.log('🧹 Clearing existing data...');
+  // Validate every story before writing anything, so a bad file cannot leave
+  // the database half-seeded - and report all the problems at once, not just
+  // the first one an author has to fix.
+  const problems: string[] = [];
+  for (const story of data.stories) {
+    const { errors, warnings } = validateStory(story);
+    problems.push(...errors);
+    warnings.forEach((w) => console.warn(`⚠️  ${w}`));
+  }
+  if (problems.length > 0) {
+    throw new Error(
+      `Seed data is invalid:\n${problems.map((p) => `  - ${p}`).join('\n')}`
+    );
+  }
+
+  // Story content only. Accounts are deliberately left alone: db:seed is a
+  // documented command, and wiping every user is not what "reseed the
+  // stories" should mean once real accounts exist. GameProgress goes because
+  // it points at missions that are about to be recreated.
+  console.log('🧹 Clearing existing story data...');
   await prisma.gameProgress.deleteMany();
   await prisma.mission.deleteMany();
   await prisma.item.deleteMany();
   await prisma.story.deleteMany();
-  await prisma.user.deleteMany();
 
   for (const story of data.stories) {
     const freeCount = story.missions.filter((m) => m.isFree).length;
-    if (freeCount === 0) {
-      console.warn(
-        `⚠️  Story "${story.key}" has no free missions - it will be fully locked to new players.`
-      );
-    }
-
-    const itemKeys = new Set(story.items.map((i) => i.key));
-    for (const referenced of referencedItemKeys(story)) {
-      if (!itemKeys.has(referenced)) {
-        throw new Error(
-          `Story "${story.key}" refers to item "${referenced}" which it does not define.`
-        );
-      }
-    }
 
     await prisma.story.create({
       data: {

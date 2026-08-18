@@ -1,6 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
+import {
+  validateStory,
+  type ValidatableStory,
+} from '../src/lib/seedValidation.js';
 
 const dataPath = path.join(__dirname, '../../public/mission-data.json');
 
@@ -81,5 +85,20 @@ describe('seed data', () => {
     for (const story of stories) {
       expect(story.missions.filter((m) => m.isFree).length).toBeGreaterThan(0);
     }
+  });
+
+  // The rules themselves are tested against crafted stories in
+  // seedValidation.test.ts; this asserts the data we actually ship obeys them.
+  it('passes every authoring rule the seeder enforces', () => {
+    const { stories } = load();
+    for (const story of stories) {
+      const { errors } = validateStory(story as ValidatableStory);
+      expect(errors, story.key).toEqual([]);
+    }
+  });
+
+  it('carries no top-level keys the seeder does not read', () => {
+    const raw = JSON.parse(fs.readFileSync(dataPath, 'utf-8'));
+    expect(Object.keys(raw)).toEqual(['stories']);
   });
 });
