@@ -3,7 +3,7 @@
 A single list of everything known to be outstanding, newest work first. Each
 item says what it is, why it matters, and where the detail lives.
 
-Last updated 2026-08-18.
+Last updated 2026-08-19.
 
 ---
 
@@ -45,7 +45,7 @@ Still unconfirmed by eye:
 - [ ] Switching stories keeps separate progress and separate backpacks.
 - [ ] Download a story → badge reads "Downloaded".
 - [ ] Aeroplane mode → relaunch → story list still shows; downloaded story
-      opens and plays. **The map will be blank** — see item 7.
+      opens and plays. **The map will be blank** — see item 9.
 - [ ] Play a mission offline → kill the app → relaunch offline → progress
       survived.
 - [ ] Restore signal → progress reaches the server.
@@ -73,11 +73,52 @@ duplicates.
 Fix: have the drawer pass a marker (`from: "game"`) so Continue pops back
 instead of pushing. `mobile/app/(stories)/[key].tsx`, `mobile/components/Drawer.tsx`.
 
+### 4. Location never updates as the player walks
+
+There is no `watchPositionAsync` anywhere in the app. `updateLocation()` runs
+once when the game screen mounts and once inside `checkPosition` — but only as
+a fallback when there is no fix at all:
+
+```ts
+let loc = currentLocation;
+if (!loc) { loc = await updateLocation(); }   // mobile/app/(game)/index.tsx:204
+```
+
+So **Scan measures from whatever fix it already has**. Launch the app at home,
+walk two kilometres, press Scan, and it reports the distance from your living
+room. Tapping the location-pin button is currently required before every scan,
+and nothing says so.
+
+The order here is load-bearing — removing the button first would make every
+scan permanently stale:
+
+1. Add watching to `mobile/hooks/useLocation.ts`: `watchPositionAsync` with a
+   distance interval of roughly 10 m and `Accuracy.Balanced` (the manual
+   `updateLocation` keeps `High` — a one-off scan is where precision matters,
+   a continuous watch is where battery is spent). Start it on game-screen
+   focus, remove it on blur **and** unmount; a leaked watcher keeps the GPS
+   awake after the player leaves.
+2. Then remove the location button (`mobile/app/(game)/index.tsx:625`) and drop
+   the `MapPin` import.
+
+**Gotcha found while checking:** `isUpdating` drives a full-screen
+`LoadingModal` — "Updating your current location…"
+(`mobile/app/(game)/index.tsx:572`). Automatic updates must not set it, or the
+modal will flash every few metres. The spinner belongs to the manual refresh
+only, which is going away.
+
+With item 5 as well, the bottom bar drops from five buttons to three.
+
+Detail: `docs/map-items-parked-decisions.md` already specifies this watch —
+distance interval, Balanced accuracy, focus-scoped teardown, and the
+hysteresis that stops GPS noise flickering markers. Build it once and both
+this and findable map items are served.
+
 ---
 
 ## Changes requested
 
-### 4. Move the search-area toggle into settings
+### 5. Move the search-area toggle into settings
 
 The rightmost button in the game's bottom bar (the `Radar` icon) toggles the
 search-radius circle on the map. Remove it: the bar is for actions, and this is
@@ -106,7 +147,7 @@ the same time, so the screen is not built twice.
 
 ## Test gaps
 
-### 5. No component testing at all
+### 6. No component testing at all
 
 The app has no React Testing Library setup, so nothing that lives in a screen
 or component is tested. Every defect found on device so far has been in that
@@ -123,13 +164,13 @@ Two specific things waiting on it:
 
 ## Deferred by decision
 
-### 6. NetInfo for sync triggers
+### 7. NetInfo for sync triggers
 
 Sync currently fires on app-foreground, story-open, and after any successful
 network call. A real "signal returned" event would sync sooner. Add it if the current
 triggers feel slow in practice.
 
-### 7. Device clock skew under newest-wins
+### 8. Device clock skew under newest-wins
 
 Progress conflicts are resolved by the phone's clock. A device set in the past
 can have its writes rejected forever; the future case is already clamped
@@ -139,11 +180,11 @@ instead of timestamps.
 Detail: `backend/src/lib/progressConflict.ts` and the offline spec's
 "TODO: device clock skew".
 
-### 8. Offline map tiles
+### 9. Offline map tiles
 
 Job 3 of the original five-job decomposition. Gated on item 2 above.
 
-### 9. Cache eviction
+### 10. Cache eviction
 
 Nothing prunes old cached stories. At ~6 KB a story this is not a problem yet;
 it becomes one at a few hundred.
@@ -152,7 +193,7 @@ it becomes one at a few hundred.
 
 ## Features not started
 
-### 10. Findable map items
+### 11. Findable map items
 
 Your original request, deliberately deferred so it could be built on top of the
 offline cache rather than needing its own. **All seven design decisions are
@@ -171,7 +212,7 @@ without paying, so `serializeItem` must count it when deciding whether to send
 `usageData.clueText` — or free players get an item they legitimately own with
 its clue stripped.
 
-### 11. Payment
+### 12. Payment
 
 Job 4. Real in-app purchase through Apple and Google, receipt validation,
 restore purchases. Gating is already real and enforced server-side; only the

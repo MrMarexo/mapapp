@@ -50,6 +50,14 @@ for old, new in [(10,11),(9,10),(8,9),(7,8),(6,7),(5,6),(4,5)]:
     s = s.replace(f"### {old}. ", f"### {new}. ")
 ```
 
+**Renumbering breaks cross-references.** Items refer to each other by number
+("see item 7", "gated on item 2 above"). Those are plain text and do not move
+with the renumber. After inserting, grep and fix them:
+
+```bash
+grep -nE "item [0-9]+" docs/TODO.md
+```
+
 ## Item shape
 
 ```markdown
