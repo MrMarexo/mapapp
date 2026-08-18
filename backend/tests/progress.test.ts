@@ -260,3 +260,91 @@ describe('PUT /api/stories/:key/progress', () => {
     expect(res.body.currentMissionKey).toBe('b');
   });
 });
+
+describe('PUT /api/stories/:key/progress conflict handling', () => {
+  beforeEach(async () => {
+    await resetDb();
+    await createStory({
+      key: 'conflict',
+      missions: [
+        { key: 'a', name: 'First', isFree: true, sortOrder: 0 },
+        { key: 'b', name: 'Second', isFree: true, sortOrder: 1 },
+      ],
+      itemKeys: ['lamp'],
+    });
+  });
+
+  async function save(token: string, body: Record<string, unknown>) {
+    return request(app)
+      .put('/api/stories/conflict/progress')
+      .set('Authorization', `Bearer ${token}`)
+      .send(body);
+  }
+
+  it('accepts a write with no clientUpdatedAt, as before', async () => {
+    const user = await createUser('c1@test.dev');
+    const res = await save(tokenFor(user), {
+      currentMissionKey: 'a',
+      playerItems: [],
+      playerChoices: [],
+    });
+
+    expect(res.status).toBe(200);
+  });
+
+  it('rejects a write older than the stored copy and returns the server state', async () => {
+    const user = await createUser('c2@test.dev');
+    const token = tokenFor(user);
+
+    await save(token, {
+      currentMissionKey: 'b',
+      playerItems: ['lamp'],
+      playerChoices: [],
+      clientUpdatedAt: '2026-08-18T12:00:00.000Z',
+    });
+
+    const stale = await save(token, {
+      currentMissionKey: 'a',
+      playerItems: [],
+      playerChoices: [],
+      clientUpdatedAt: '2026-08-18T11:00:00.000Z',
+    });
+
+    expect(stale.status).toBe(409);
+    expect(stale.body.currentMissionKey).toBe('b');
+  });
+
+  it('accepts a write newer than the stored copy', async () => {
+    const user = await createUser('c3@test.dev');
+    const token = tokenFor(user);
+
+    await save(token, {
+      currentMissionKey: 'a',
+      playerItems: [],
+      playerChoices: [],
+      clientUpdatedAt: '2026-08-18T11:00:00.000Z',
+    });
+
+    const fresh = await save(token, {
+      currentMissionKey: 'b',
+      playerItems: [],
+      playerChoices: [],
+      clientUpdatedAt: '2026-08-18T12:00:00.000Z',
+    });
+
+    expect(fresh.status).toBe(200);
+    expect(fresh.body.currentMissionKey).toBe('b');
+  });
+
+  it('rejects a malformed clientUpdatedAt rather than guessing', async () => {
+    const user = await createUser('c4@test.dev');
+    const res = await save(tokenFor(user), {
+      currentMissionKey: 'a',
+      playerItems: [],
+      playerChoices: [],
+      clientUpdatedAt: 'not-a-date',
+    });
+
+    expect(res.status).toBe(400);
+  });
+});

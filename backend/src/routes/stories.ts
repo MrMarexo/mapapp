@@ -4,6 +4,7 @@ import { prisma } from '../lib/prisma.js';
 import { ApiError } from '../middleware/errorHandler.js';
 import { authenticate, AuthRequest } from '../middleware/auth.js';
 import { contentVersionOf } from '../lib/contentVersion.js';
+import { decideProgressWrite } from '../lib/progressConflict.js';
 import {
   isMissionUnlocked,
   serializeMission,
@@ -18,6 +19,9 @@ const updateProgressSchema = z.object({
   currentMissionKey: z.string().min(1),
   playerItems: z.array(z.string()).default([]),
   playerChoices: z.array(z.string()).default([]),
+  // .datetime() is what makes a malformed stamp a 400 rather than a silent
+  // Invalid Date that would compare false against everything.
+  clientUpdatedAt: z.string().datetime().optional(),
 });
 
 /** Maps a Prisma mission row onto the entitlement module's shape. */
@@ -221,15 +225,45 @@ storiesRouter.put(
         );
       }
 
+      const stored = await prisma.gameProgress.findUnique({
+        where: { userId_storyId: { userId: user.id, storyId: story.id } },
+      });
+
+      const decision = decideProgressWrite(
+        parsed.data.clientUpdatedAt ? new Date(parsed.data.clientUpdatedAt) : null,
+        stored?.updatedAt ?? null,
+        new Date()
+      );
+
+      // A rejected write is answered with what the server holds, so the client
+      // can adopt it and converge instead of retrying a write that can never
+      // win.
+      if (!decision.accept && stored) {
+        res.status(409).json({
+          message: 'Progress superseded by a newer save',
+          currentMissionKey: stored.currentMissionKey,
+          playerItems: stored.playerItems,
+          playerChoices: stored.playerChoices,
+          updatedAt: stored.updatedAt,
+        });
+        return;
+      }
+
       const saved = await prisma.gameProgress.upsert({
         where: { userId_storyId: { userId: user.id, storyId: story.id } },
-        update: { currentMissionKey, playerItems, playerChoices },
+        update: {
+          currentMissionKey,
+          playerItems,
+          playerChoices,
+          updatedAt: decision.effectiveUpdatedAt,
+        },
         create: {
           userId: user.id,
           storyId: story.id,
           currentMissionKey,
           playerItems,
           playerChoices,
+          updatedAt: decision.effectiveUpdatedAt,
         },
       });
 
