@@ -247,7 +247,7 @@ export const storiesApi = {
 
   async saveProgress(
     key: string,
-    progress: StoryProgress
+    progress: StoryProgress & { clientUpdatedAt?: string }
   ): Promise<StoryProgress> {
     return fetchWithAuth<StoryProgress>(
       `/stories/${encodeURIComponent(key)}/progress`,
@@ -257,6 +257,9 @@ export const storiesApi = {
           currentMissionKey: progress.currentMissionKey,
           playerItems: progress.playerItems,
           playerChoices: progress.playerChoices,
+          ...(progress.clientUpdatedAt
+            ? { clientUpdatedAt: progress.clientUpdatedAt }
+            : {}),
         }),
       }
     );

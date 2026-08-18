@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { storiesApi } from "@/services/api";
-import { readStory, readProgress } from "@/services/contentCache";
+import { readStory, readProgress, writeProgress } from "@/services/contentCache";
 import { useAuthStore } from "@/stores/authStore";
 import type { StoryDetail, UnlockedMission } from "@/types";
 
@@ -27,10 +27,20 @@ interface GameActions {
   addChoice: (choiceId: string) => void;
   setTempSearchRadiusBonus: (bonus: number) => void;
   saveProgress: () => Promise<void>;
+  pushProgress: () => Promise<void>;
   reset: () => void;
   setIsSearching: (value: boolean) => void;
   setIsUpdatingLocation: (value: boolean) => void;
 }
+
+/**
+ * Pending pushes, keyed by story. Module-level rather than store state
+ * because a timer is not something a component should re-render on.
+ */
+const pushTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+/** Long enough to swallow a burst of actions, short enough to feel immediate. */
+const PUSH_DEBOUNCE_MS = 2000;
 
 /**
  * Play state for the currently selected story. The catalogue and which story is
@@ -158,14 +168,69 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
     const { story, currentMissionKey, playerItems, playerChoices } = get();
     if (!story || !currentMissionKey) return;
 
+    const userId = useAuthStore.getState().user?.id;
+    const localUpdatedAt = new Date().toISOString();
+
+    // The local write is the one that must succeed, and it must not wait.
+    // Before this, an offline session looked fine until the app restarted
+    // and the work was gone.
+    if (userId) {
+      await writeProgress(userId, story.key, {
+        currentMissionKey,
+        playerItems,
+        playerChoices,
+        localUpdatedAt,
+        dirty: true,
+      });
+    }
+
+    // Coalesce the push. Walking through a mission is several actions in a
+    // row; offline, each one would otherwise be its own doomed request.
+    const existing = pushTimers.get(story.key);
+    if (existing) clearTimeout(existing);
+
+    pushTimers.set(
+      story.key,
+      setTimeout(() => {
+        pushTimers.delete(story.key);
+        void get().pushProgress();
+      }, PUSH_DEBOUNCE_MS)
+    );
+  },
+
+  /**
+   * Sends the current state to the server. Reads state fresh rather than
+   * closing over it, so a debounced push carries the latest values rather
+   * than whatever was true when the timer was set.
+   */
+  pushProgress: async () => {
+    const { story, currentMissionKey, playerItems, playerChoices } = get();
+    if (!story || !currentMissionKey) return;
+
+    const userId = useAuthStore.getState().user?.id;
+    const local = userId ? await readProgress(userId, story.key) : null;
+    const localUpdatedAt = local?.localUpdatedAt ?? new Date().toISOString();
+
     try {
       await storiesApi.saveProgress(story.key, {
         currentMissionKey,
         playerItems,
         playerChoices,
+        clientUpdatedAt: localUpdatedAt,
       });
+
+      if (userId) {
+        await writeProgress(userId, story.key, {
+          currentMissionKey,
+          playerItems,
+          playerChoices,
+          localUpdatedAt,
+          dirty: false,
+        });
+      }
     } catch (error) {
-      console.error("Failed to save progress:", error);
+      // Stays dirty; syncProgress retries it on the next trigger.
+      console.error("Failed to push progress:", error);
     }
   },
 

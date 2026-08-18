@@ -88,6 +88,11 @@ describe("gameStore.advanceToNextMission", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useGameStore.getState().reset();
+    useAuthStore.setState({
+      user: { id: "user-1", email: "a@test.dev", ownsFullGame: false },
+      token: "t",
+      isAuthenticated: true,
+    });
   });
 
   it("moves to the next unlocked mission", () => {
@@ -124,24 +129,28 @@ describe("gameStore.advanceToNextMission", () => {
     expect(useGameStore.getState().currentMissionKey).toBe("b");
   });
 
-  it("does not save progress when there is nowhere to advance", () => {
+  it("does not save progress when there is nowhere to advance", async () => {
     play([unlocked("a", 0), locked("b", 1)], "a");
 
     useGameStore.getState().advanceToNextMission();
-
+    await vi.waitFor(() => expect(cache.writeProgress).not.toHaveBeenCalled());
     expect(saveProgress).not.toHaveBeenCalled();
   });
 
-  it("saves progress when it does advance", () => {
+  // Persisting is now the local write; the network push it schedules is
+  // debounced and covered in its own describe below.
+  it("saves progress when it does advance", async () => {
     play([unlocked("a", 0), unlocked("b", 1)], "a");
 
     useGameStore.getState().advanceToNextMission();
 
-    expect(saveProgress).toHaveBeenCalledWith("brno", {
-      currentMissionKey: "b",
-      playerItems: [],
-      playerChoices: [],
-    });
+    await vi.waitFor(() =>
+      expect(cache.writeProgress).toHaveBeenCalledWith(
+        "user-1",
+        "brno",
+        expect.objectContaining({ currentMissionKey: "b", dirty: true })
+      )
+    );
   });
 
   it("starts at the first unlocked mission from an unknown key", () => {
@@ -281,5 +290,130 @@ describe("gameStore.loadStory offline", () => {
 
     expect(useGameStore.getState().story?.key).toBe("brno");
     expect(useGameStore.getState().storyError).toBeNull();
+  });
+});
+
+describe("gameStore.saveProgress writes locally first", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+    useGameStore.getState().reset();
+    useAuthStore.setState({
+      user: { id: "user-1", email: "a@test.dev", ownsFullGame: false },
+      token: "t",
+      isAuthenticated: true,
+    });
+    play([unlocked("a", 0), unlocked("b", 1)], "a");
+    vi.mocked(storiesApi.saveProgress).mockResolvedValue({
+      currentMissionKey: "a",
+      playerItems: [],
+      playerChoices: [],
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("persists to the phone even when the network succeeds", async () => {
+    await useGameStore.getState().saveProgress();
+    await vi.runAllTimersAsync();
+
+    expect(cache.writeProgress).toHaveBeenCalled();
+  });
+
+  it("clears dirty once the server accepts the write", async () => {
+    await useGameStore.getState().saveProgress();
+    await vi.runAllTimersAsync();
+
+    const calls = vi.mocked(cache.writeProgress).mock.calls;
+    expect(calls[calls.length - 1][2].dirty).toBe(false);
+  });
+
+  // The whole point: an offline session must survive an app restart.
+  it("keeps the write locally and stays dirty when the push fails", async () => {
+    vi.mocked(storiesApi.saveProgress).mockRejectedValue(new Error("offline"));
+
+    await useGameStore.getState().saveProgress();
+    await vi.runAllTimersAsync();
+
+    const calls = vi.mocked(cache.writeProgress).mock.calls;
+    expect(calls[0][2].dirty).toBe(true);
+    expect(calls.every((c) => c[2].dirty)).toBe(true);
+  });
+
+  it("writes locally before it tries the network", async () => {
+    const order: string[] = [];
+    vi.mocked(cache.writeProgress).mockImplementation(async () => {
+      order.push("local");
+    });
+    vi.mocked(storiesApi.saveProgress).mockImplementation(async () => {
+      order.push("network");
+      return { currentMissionKey: "a", playerItems: [], playerChoices: [] };
+    });
+
+    await useGameStore.getState().saveProgress();
+    await vi.runAllTimersAsync();
+
+    expect(order[0]).toBe("local");
+  });
+});
+
+describe("gameStore progress pushes are debounced", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+    useGameStore.getState().reset();
+    useAuthStore.setState({
+      user: { id: "user-1", email: "a@test.dev", ownsFullGame: false },
+      token: "t",
+      isAuthenticated: true,
+    });
+    play([unlocked("a", 0), unlocked("b", 1)], "a");
+    vi.mocked(storiesApi.saveProgress).mockResolvedValue({
+      currentMissionKey: "a",
+      playerItems: [],
+      playerChoices: [],
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("writes locally on every call, without waiting", async () => {
+    await useGameStore.getState().saveProgress();
+    await useGameStore.getState().saveProgress();
+
+    expect(cache.writeProgress).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not push until the debounce elapses", async () => {
+    await useGameStore.getState().saveProgress();
+
+    expect(storiesApi.saveProgress).not.toHaveBeenCalled();
+  });
+
+  it("coalesces several rapid actions into one push", async () => {
+    await useGameStore.getState().saveProgress();
+    await useGameStore.getState().saveProgress();
+    await useGameStore.getState().saveProgress();
+
+    await vi.runAllTimersAsync();
+
+    expect(storiesApi.saveProgress).toHaveBeenCalledTimes(1);
+  });
+
+  it("pushes the latest state, not the state at the first call", async () => {
+    await useGameStore.getState().saveProgress();
+    useGameStore.setState({ currentMissionKey: "b" });
+    await useGameStore.getState().saveProgress();
+
+    await vi.runAllTimersAsync();
+
+    expect(storiesApi.saveProgress).toHaveBeenCalledWith(
+      "brno",
+      expect.objectContaining({ currentMissionKey: "b" })
+    );
   });
 });
