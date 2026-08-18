@@ -31,7 +31,7 @@ export function ChoiceModal({
   if (!isOpen || choices.length === 0) return null;
 
   return (
-    <ModalWrapper isOpen={isOpen}>
+    <ModalWrapper isOpen={isOpen} center>
       <View
         className="bg-map-blue border border-map-white/50 rounded-lg mx-4 p-6"
         style={{ maxHeight: height * 0.75, minWidth: 320, maxWidth: 450 }}
