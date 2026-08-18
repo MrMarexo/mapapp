@@ -198,13 +198,16 @@ To do it: start the backend, run `cd mobile && npx expo run:ios`, and log in as
 a free-tier account (`walk@test.dev` / `password123` exists in the local
 database, deliberately without the full game).
 
-### The DB-backed backend tests have not been run since these changes
+### ~~The DB-backed backend tests have not been run~~ — resolved 2026-08-18
 
 Docker Desktop stopped responding partway through the 2026-08-13 session, so
-`stories`, `progress`, `auth` and `schema` — the four suites that need
-PostgreSQL on `localhost:5433` — could not be run after the `clueText` and
-boundary tests were added. The 41 tests that do not need a database pass, and
-both workspaces typecheck. Run `npm run db:up && npm test` once Docker is back.
+the four suites needing PostgreSQL could not be run after the `clueText` and
+boundary tests were added.
+
+Docker was restarted on 2026-08-18 and the whole suite ran green: 78 backend
+tests at that point, all four DB-backed suites included. The `clueText`
+withholding and paywall-boundary work is confirmed against a real database.
+Nothing outstanding here.
 
 ## A process note
 
