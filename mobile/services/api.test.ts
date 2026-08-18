@@ -113,3 +113,32 @@ describe("fetchWithAuth", () => {
     expect(handler).not.toHaveBeenCalled();
   });
 });
+
+describe("ApiError carries the response", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(SecureStore.getItemAsync).mockResolvedValue("a-token");
+  });
+
+  // syncProgress needs both: the status to recognise a 409, and the body to
+  // adopt the server's copy of the progress it just lost.
+  it("exposes the status and the parsed body on a failed request", async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      fakeResponse(409, {
+        error: "Progress superseded by a newer save",
+        currentMissionKey: "c",
+      })
+    ) as unknown as typeof fetch;
+
+    const error: unknown = await fetchWithAuth("/stories/brno/progress").catch(
+      (e: unknown) => e
+    );
+
+    expect(error).toBeInstanceOf(ApiError);
+    const apiError = error as ApiError;
+    expect(apiError.status).toBe(409);
+    expect((apiError.data as { currentMissionKey: string }).currentMissionKey).toBe(
+      "c"
+    );
+  });
+});

@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { View, Text, ActivityIndicator, TouchableOpacity } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import {
   FileText,
   Briefcase,
@@ -27,6 +27,8 @@ import {
 } from "@/components/Modal";
 import { useGameStore, selectCurrentMission } from "@/stores/gameStore";
 import { useStoryStore } from "@/stores/storyStore";
+import { useAuthStore } from "@/stores/authStore";
+import { syncProgress } from "@/services/progressSync";
 import { useLocation, calculateDistance } from "@/hooks/useLocation";
 import {
   isChoiceLocked,
@@ -120,6 +122,30 @@ export default function GameScreen() {
     }
     loadStory(selectedStoryKey);
   }, [selectedStoryKey]);
+
+  // Sync on focus: returning to the game is the most common moment a phone
+  // has regained signal after a walk.
+  useFocusEffect(
+    useCallback(() => {
+      const userId = useAuthStore.getState().user?.id;
+      if (!userId || !selectedStoryKey) return;
+
+      void syncProgress(userId, selectedStoryKey).then((outcome) => {
+        // "adopted" means the server held something newer and this phone's
+        // work was discarded. Silently rewriting what the player is looking
+        // at would be worse than telling them.
+        if (outcome === "adopted") {
+          void loadStory(selectedStoryKey);
+          setSearchPopup({
+            show: true,
+            type: "failure",
+            message:
+              "Your progress was updated from another session, so this story has been reloaded from where you left off there.",
+          });
+        }
+      });
+    }, [selectedStoryKey, loadStory])
+  );
 
   // Open mission modal after initial load
   useEffect(() => {

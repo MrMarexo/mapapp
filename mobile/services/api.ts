@@ -21,6 +21,14 @@ const TOKEN_KEY = "mapventure_token";
 export class ApiError extends Error {
   fieldErrors?: Record<string, string[]>;
   formErrors?: string[];
+  /** HTTP status, when this came from a response rather than a network fault. */
+  status?: number;
+  /**
+   * The parsed response body. Needed by callers that must act on more than
+   * the message - a 409 from the progress endpoint carries the server's own
+   * copy, which the client adopts.
+   */
+  data?: unknown;
 
   constructor(
     message: string,
@@ -141,7 +149,10 @@ export async function fetchWithAuth<T>(
           console.warn(`[API] Validation error:`, errorMessage);
         }
         
-        throw new ApiError(errorMessage, fieldErrors, formErrors);
+        const validationError = new ApiError(errorMessage, fieldErrors, formErrors);
+        validationError.status = response.status;
+        validationError.data = data;
+        throw validationError;
       }
       
       // Handle other API errors
@@ -149,7 +160,10 @@ export async function fetchWithAuth<T>(
       if (__DEV__) {
         console.warn(`[API] Error:`, errorMessage);
       }
-      throw new ApiError(errorMessage);
+      const apiError = new ApiError(errorMessage);
+      apiError.status = response.status;
+      apiError.data = data;
+      throw apiError;
     }
 
     console.log(`[API] Success`);
