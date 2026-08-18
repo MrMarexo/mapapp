@@ -13,7 +13,7 @@
 - Backend imports use explicit `.js` extensions (`module: NodeNext`). Every new backend import must follow this, e.g. `import { prisma } from '../lib/prisma.js'`.
 - Backend port is 3002. Do not reintroduce 3001 anywhere.
 - App API host comes from `EXPO_PUBLIC_DEV_API_HOST` in `mobile/.env`, defaulting to `localhost`. Never hardcode an IP.
-- Prettier is NOT configured in this repo. Do not run `prettier`; match surrounding style by hand. Backend uses single quotes, app code uses double quotes.
+- Prettier is NOT configured in this repo. Do not run `prettier`; match surrounding style by hand. Backend uses single quotes, app *source* uses double quotes. App *config* files (babel, tailwind, metro, vitest) use single quotes — match the file you are in.
 - Changing `mobile/.env` requires `npx expo start --clear`; Metro caches inlined env values.
 - Database has no real users or data. Resetting it is expected; never write a data-preserving migration.
 - A mission is unlocked when `mission.isFree === true` OR `user.ownsFullGame === true`. This exact rule appears in one place only (`backend/src/lib/entitlement.ts`).

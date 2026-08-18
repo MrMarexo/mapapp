@@ -3,54 +3,68 @@
 Written 2026-08-11, at the end of the story-sets implementation
 (commits `03cf87c`..`9795f3a`, 19 commits on `main`).
 
-The feature is complete and reviewed: 47 backend tests, 15 app tests, clean
-typecheck in both workspaces, iOS bundle builds. A final whole-branch review
-traced the paywall adversarially — across routes, error messages, logs and the
-client — and found no path by which a locked mission's content, coordinates,
-puzzle note or item grant reaches a client that has not paid.
+**Updated 2026-08-13.** Every open item in this file has been worked through.
+What follows records the decisions made and what was done about them; the two
+things still genuinely open are gathered at the bottom under
+"Still open".
 
-This file records what was deliberately left open, so none of it is lost.
+## Decisions the project owner has now made
 
-## Decisions waiting on the project owner
+### 1. `usageData.clueText` is plot — resolved: withhold it
 
-### 1. `usageData.clueText` is plot, and it is sent to everyone
+Decided 2026-08-13. A clue item granted by a *paid* mission now has its
+`clueText` withheld from players who have not paid.
 
-The design spec approved sending all of a story's items to every player, on the
-reasoning that items are tools rather than plot. That reasoning does not hold for
-`usageData.clueText`: it is puzzle text, the same class of content `puzzleNote` is
-withheld for.
+`serializeItem` in `backend/src/lib/entitlement.ts` strips `clueText` when no
+*unlocked* mission grants the item — checking both `mission.givesItem` and
+`choices[].givesItem`, since either can hand an item over. Everything else
+about the item still travels, so the teaser survives: a free player sees the
+item exists, just not the puzzle text they could not legitimately have.
 
-No story is affected today — both clue-bearing items (`encrypted_note`,
-`shortwave_radio`) are granted by free missions. It will leak silently the first
-time a clue item is authored for a paid mission, and nothing in the code or the
-seed will complain.
+An item nothing grants at all is treated the same way. It is unobtainable, so
+its clue is withheld too, and the authoring mistake stays invisible to players
+rather than leaking.
 
-**Narrower than it first appeared, and not to be "fixed" by restricting items —
-see the resolved decision below.** The remaining question is only whether a clue
-item granted by a *paid* mission should have its `clueText` withheld from players
-who have not paid. Everything else about sending items to everyone is now
-deliberate.
+Eight unit tests on the predicate, five route-level tests on
+`GET /api/stories/:key` — including one asserting the string never appears
+anywhere in the response body.
 
-### 2. `playerItems` is validated against the whole story, not against what you own
+### 2. `playerItems` validated against the whole story — accepted, unchanged
 
-`PUT /api/stories/:key/progress` checks that each claimed item key belongs to the
-story, not that the player could have obtained it. A free player can therefore
-claim an item only a paid mission grants, self-granting its ability
-(`broadenSearch`, `showClue`, `enableChoice`). No paid content leaks.
+Still deliberate, for the reason recorded below: a player legitimately holds
+items whose use lies in paid missions. No change.
 
-**Accepted, not a defect.** See the resolved decision below: the permissive
-validation is what makes the intended teaser mechanic work. Tightening it would
-break legitimate play.
+### 3. The upgrade moment — resolved: prompt at both moments
+
+The locked-door prompt shipped earlier (`5902d32`, `58026ee`). The remaining
+question was the *other* moment: finishing the last free mission of a story.
+
+Decided 2026-08-13: **prompt, and give a route back.** Both are implemented.
+
+- `classifyCompletion` (`mobile/utils/locking.ts`) names the three ways a
+  mission can be the current one's end: `more-to-come`, `paywall-boundary`,
+  `story-complete`. The screen's success copy and the upgrade prompt now both
+  derive from it, so they cannot disagree.
+- Finishing the last free mission of a story with locked missions surfaces
+  `UpgradeModal` with a `run-complete` variant — different copy from the
+  locked-door case, because there is no single mission to name.
+- The drawer gained **Story details**, which pushes to `(stories)/[key]`
+  without clearing the selection. That screen is where the greyed locked rows
+  and the upgrade prompt live, and it was previously unreachable once playing:
+  the only story action was "Change story", which wipes the selection and
+  drops you at the story *list*.
+
+Seven unit tests on `classifyCompletion`.
 
 ## Resolved decision: free players may hold items for paid content
 
-Decided by the project owner on 2026-08-12, reversing an earlier recommendation
-in this file.
+Decided by the project owner on 2026-08-12.
 
 A free player finding a key for a door they cannot open yet is **intentional** —
 it creates desire to buy the full game. So:
 
 - Items are sent to every player regardless of entitlement, and that stays.
+  (`clueText` is the one exception, decided later — see above.)
 - `playerItems` validation stays permissive, because a player legitimately holds
   items whose use lies in paid missions.
 - The earlier recommendation here — validate claims against unlocked missions and
@@ -63,9 +77,9 @@ locked choices are visibly marked with a lock before being tapped, and neither
 path mutates anything — no choice recorded, no item granted, no consumable burned,
 and the remaining choices stay available once the prompt is dismissed.
 
-The decision logic lives in two pure predicates in `mobile/utils/locking.ts`
-(`isChoiceLocked`, `isItemEffectLocked`) with nine unit tests, deliberately kept
-out of the screen so it is testable.
+The decision logic lives in pure predicates in `mobile/utils/locking.ts`
+(`isChoiceLocked`, `isItemEffectLocked`, and now `resolveChoiceStep` and
+`classifyCompletion`), deliberately kept out of the screen so it is testable.
 
 One subtlety worth preserving if that file is ever edited: a locked mission is
 sent to the client without its `choices`, so when `isItemEffectLocked` cannot find
@@ -86,114 +100,111 @@ Three bugs blocked the mechanic and were fixed:
 - Consumables were removed before their effect was applied, so one could be
   destroyed for nothing.
 
-### 3. The upgrade moment is a dead end
+## Defects — all fixed
 
-A free player who finishes their last free mission now gets honest copy ("that
-was the last of this story's free missions"), but no upgrade prompt, and the game
-screen offers no route back to the story detail that would show the locked rows.
-The drawer's only story action is "Change story", which clears the selection.
+### Soft-lock when every choice is gated behind a missing item — fixed
 
-`UpgradeModal` is built and wired into the story detail screen. Whether to
-surface it at this moment, and how insistent it should be, is a product decision
-that was deliberately not made by an agent.
+`closePopup` showed the choice modal only when `availableChoices` was
+non-empty, and returned without advancing otherwise, so a mission whose
+choices were *all* gated behind items the player lacked was a dead end.
 
-**Partly answered.** The owner has decided the prompt should appear when a player
-hits a locked door — a choice or item leading into paid content — on the reasoning
-that a player who has just discovered the door themselves is the most earned sales
-moment available. Still open is the *other* moment: finishing the last free mission
-of a story, which remains honest copy with no prompt and no route back to the
-locked mission list.
+The filter moved into `resolveChoiceStep` (`mobile/utils/locking.ts`), which
+returns `{kind: "choose"}` or `{kind: "advance"}`. "Choices exist" and
+"choices are available" are now different questions, and the screen falls
+through to the advance path when nothing is takeable. Seven unit tests.
 
-### 4. Two smaller ones
+### The story catalogue survives logout — fixed
 
-- `mobile/vitest.config.ts` uses single quotes against a plan constraint saying
-  app code uses double quotes. Every existing mobile config (babel, tailwind,
-  metro) uses single quotes, so the recommendation is to fix the constraint's
-  wording — "app *source* uses double quotes" — not the file.
-- The `createStory` test helper hardcodes mission coordinates, so a future
-  geofence test cannot place a mission at a controlled distance. Harmless today:
-  the server computes no distances. Add `lat`/`lng` to `SeedMission` when the
-  first such test needs it.
+`storyStore` gained `reset()`, which clears the catalogue, the selection, the
+derived `nearestStoryKey` and the persisted key. `authStore.logout` calls it
+instead of `clearSelection()`.
 
-## Known defects, not fixed
+`clearSelection` still exists and still keeps the catalogue — "Change story"
+needs the list it is about to display. Both are tested, against each other.
 
-### Soft-lock when every choice is gated behind a missing item
+### `npm run build:backend` is broken — fixed
 
-In `mobile/app/(game)/index.tsx`, `closePopup` shows the choice modal only when
-`availableChoices` is non-empty, and returns without advancing otherwise. A
-mission whose choices are *all* gated behind items the player lacks therefore
-leaves them stuck on a completed mission with no way forward.
+`backend/src/routes/auth.ts` cast `expiresIn` to `jwt.SignOptions['expiresIn']`.
+`JWT_EXPIRES_IN` is an unconstrained string at runtime while the types narrow
+it to a template-literal union, so only a cast can bridge it.
 
-Pre-existing — the code before this work had the identical shape — and
-unreachable with the current two stories. It is a live trap for authoring: one
-`requiresItem` a player can plausibly miss and that mission becomes a dead end.
-Fix: if choices exist but none are available, fall through to the advance path.
+This also uncovered a second problem: `prisma/seed.ts` sits outside
+`tsconfig.json`'s `include`, so **the build never typechecked it**. A real
+type error was sitting there. `backend/tsconfig.typecheck.json` now covers
+`src/` and `prisma/`, wired to `npm run typecheck`.
 
-### The story catalogue survives logout
+## Documentation and tooling drift — all fixed
 
-`authStore.logout` now clears the token, the user, the story selection and the
-game state, but not `storyStore.stories`. Since `StorySummary` carries per-player
-`started` / `currentMissionKey`, the next account to log in on the same device
-sees the previous player's "In progress" badges until `fetchStories()` resolves —
-and indefinitely if that call is slow or fails, which an offline launch makes a
-normal case. No story can be entered (the selection is cleared) and no server
-data crosses accounts.
+- `backend/README.md` now documents the four `/api/stories` routes that exist,
+  the entitlement rules, and how to run the tests. The `/api/missions`,
+  `/api/progress` and `currentMissionIndex` sections are gone.
+- Root `test`, `test:backend`, `test:mobile` scripts exist, plus `typecheck`,
+  `typecheck:backend` and `typecheck:mobile`.
+- `mobile/vitest.config.ts` now includes `stores/**`. It previously covered
+  only `utils/**` and `services/**`, so a store test would have been silently
+  ignored — which mattered, because the stores were where the untested logic
+  was.
+- `public/mission-data.json`'s dead top-level `branches` block is deleted, and
+  a test asserts the file has no top-level key the seeder does not read.
+- The plan's quote constraint now says app *source* uses double quotes, and
+  that app config files use single quotes. `mobile/vitest.config.ts` was
+  correct as written; the constraint was wrong.
 
-### `npm run build:backend` is broken
+## Test gaps — closed
 
-`backend/src/routes/auth.ts:31` has a long-standing `jwt.sign` / `expiresIn`
-overload error, unrelated to this work and predating it. `tsx` runs fine, so
-development is unaffected, but the backend cannot be deployed from a compiled
-build until this is fixed.
+Backend 60 → 76 tests, app 15 → 62.
 
-## Documentation and tooling drift
+1. **`gameStore.advanceToNextMission`** — twelve tests. Verified honest by
+   reintroducing the paywall regression (`filter(m => !m.locked)` removed):
+   four tests fail, including the boundary one.
+2. **`storyStore.restoreSelection`** — seven tests. Verified the same way by
+   deleting the empty-catalogue guard: the two offline-launch tests fail.
+3. **The item-grant bug** — covered server-side: the last free mission is sent
+   with its `givesItem` intact, its choice into paid content visible, and the
+   paid target reduced to metadata. See "Still open" for the client-side half.
+4. **Seed validation** — `backend/src/lib/seedValidation.ts` now checks all
+   four reference kinds (`givesItem`, `requiresItem`, `choices[].nextMissionKey`,
+   `usageData.enablesChoiceId`) and that free missions form a contiguous
+   prefix, since with `free, paid, free` a free player skips the paid mission
+   and plays on out of narrative order. It reports every problem at once, runs
+   before anything is written, and is tested against crafted stories (13 tests)
+   as well as against the shipped data.
+5. **`seed.ts` deleted every user** — it no longer touches accounts. It clears
+   stories, missions, items and progress only.
 
-- `backend/README.md` still documents the deleted `/api/missions`,
-  `/api/progress` and `DELETE /api/progress` routes, and a `currentMissionIndex`
-  payload. It is the backend's API reference and now describes routes that do not
-  exist.
-- The design spec promised root `test`, `test:backend` and `test:mobile` scripts.
-  None exist; the suites must be run from each workspace directory.
-- `mobile/vitest.config.ts` includes only `utils/**` and `services/**`. A
-  `stores/*.test.ts` file would be silently ignored — which matters, because the
-  stores are where the untested logic is.
-- `public/mission-data.json` still carries a top-level `branches` block that no
-  code reads.
+`createStory` in the test helpers now takes per-mission `lat`/`lng` (and
+`choices`, and items with `usage`/`usageData`), so a future geofence test can
+place a mission at a controlled distance.
 
-## Test gaps worth closing, in priority order
+## Still open
 
-1. **`gameStore.advanceToNextMission` has no coverage** — and a paywall-boundary
-   regression already happened there and was fixed during implementation.
-2. **`storyStore.restoreSelection` has no coverage** — it took two fix rounds,
-   one of them a destructive bug that discarded a valid story selection on an
-   offline launch. The highest-churn function in the app is the least tested.
-3. **Nothing would catch the item-grant bug** fixed in `9795f3a`: a test that a
-   free player completing their final free mission still receives that mission's
-   `givesItem`.
-4. **Seed validation covers one of four reference kinds.** It checks
-   `givesItem`/`requiresItem` but not `choices[].nextMissionKey` or
-   `usageData.enablesChoiceId`, and nothing asserts that free missions form a
-   contiguous prefix (with `free, paid, free`, a free player skips the paid
-   mission and continues out of narrative order). These are the mistakes an
-   author will actually make.
-5. `seed.ts` deletes every user. Fine while there are no accounts; a foot-gun
-   once there are, and `npm run db:seed` is a documented command.
+### The client-side item grant is still untested
 
-The 47/15 split flatters the app side: the backend is well covered, while the app
-is covered only where it was easy (pure geo functions, `fetchWithAuth`).
-Everything stateful on the app side is untested, and that is where every app-side
-bug in this work lived.
+The server sends the final free mission's `givesItem`, and that is tested. The
+*client* behaviour — that `closePopup` grants the item before deciding whether
+to advance — still is not, because it lives in the screen and the app has no
+component-test setup. Everything reachable as a pure function has been pulled
+out of that screen; this last piece needs React Testing Library to go further.
 
-## Not yet verified by eye
+### Nothing has been verified by eye
 
-Every layer is covered by tests or a live API check except how it *looks*. The
-greyed-out locked rows, the upgrade prompt, the "Closest to you" marker, and
-switching stories preserving separate progress and backpacks have not been
-confirmed on a device.
+Unchanged from the original note, and now with more to look at. The greyed-out
+locked rows, both upgrade prompts (locked door and end-of-run), the new
+"Story details" drawer item, the "Closest to you" marker, and switching
+stories preserving separate progress and backpacks have not been confirmed on
+a device.
 
-To do it: start the backend, run `cd mobile && npx expo run:ios`, and log in as a
-free-tier account (`walk@test.dev` / `password123` exists in the local database,
-deliberately without the full game).
+To do it: start the backend, run `cd mobile && npx expo run:ios`, and log in as
+a free-tier account (`walk@test.dev` / `password123` exists in the local
+database, deliberately without the full game).
+
+### The DB-backed backend tests have not been run since these changes
+
+Docker Desktop stopped responding partway through the 2026-08-13 session, so
+`stories`, `progress`, `auth` and `schema` — the four suites that need
+PostgreSQL on `localhost:5433` — could not be run after the `clueText` and
+boundary tests were added. The 41 tests that do not need a database pass, and
+both workspaces typecheck. Run `npm run db:up && npm test` once Docker is back.
 
 ## A process note
 
@@ -207,3 +218,7 @@ exactly one answer to which story am I in".
 A short cross-cutting-invariants section, checked once at the end rather than per
 task, would have caught all three. Worth carrying into the offline and payment
 plans, both of which touch more shared state than this one did.
+
+The 2026-08-13 pass adds a second note: the backend build silently excluded
+`prisma/seed.ts`, so "the build passes" was never the guarantee it looked like.
+Worth asking of any new workspace what its typecheck actually covers.
