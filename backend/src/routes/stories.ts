@@ -6,6 +6,7 @@ import { authenticate, AuthRequest } from '../middleware/auth.js';
 import {
   isMissionUnlocked,
   serializeMission,
+  serializeItem,
   resolveCurrentMissionKey,
   type MissionRecord,
 } from '../lib/entitlement.js';
@@ -112,6 +113,7 @@ storiesRouter.get(
       const user = await requireUser(req);
       const story = await requireStory(req.params.key);
       const ctx = { ownsFullGame: user.ownsFullGame };
+      const missions = story.missions.map(toMissionRecord);
 
       res.json({
         key: story.key,
@@ -122,15 +124,21 @@ storiesRouter.get(
         centerLng: story.centerLng,
         initialZoom: story.initialZoom,
         allowedDiffMeters: story.allowedDiffMeters,
-        items: story.items.map((item) => ({
-          key: item.key,
-          name: item.name,
-          description: item.description,
-          type: item.type,
-          usage: item.usage,
-          usageData: item.usageData,
-        })),
-        missions: story.missions.map((m) => serializeMission(toMissionRecord(m), ctx)),
+        items: story.items.map((item) =>
+          serializeItem(
+            {
+              key: item.key,
+              name: item.name,
+              description: item.description,
+              type: item.type,
+              usage: item.usage,
+              usageData: item.usageData,
+            },
+            missions,
+            ctx
+          )
+        ),
+        missions: missions.map((m) => serializeMission(m, ctx)),
       });
     } catch (error) {
       next(error);

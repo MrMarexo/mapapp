@@ -32,6 +32,20 @@ export interface SeedMission {
   isFree: boolean;
   sortOrder: number;
   givesItem?: string | null;
+  /** Defaults to the story centre; set to place a mission at a known distance. */
+  lat?: number;
+  lng?: number;
+  choices?: unknown;
+  requiresChoice?: boolean;
+}
+
+export interface SeedItem {
+  key: string;
+  name?: string;
+  description?: string;
+  type?: string;
+  usage?: string | null;
+  usageData?: unknown;
 }
 
 /**
@@ -47,7 +61,13 @@ export async function createStory(input: {
   allowedDiffMeters?: number;
   missions: SeedMission[];
   itemKeys?: string[];
+  items?: SeedItem[];
 }) {
+  const items: SeedItem[] = [
+    ...(input.itemKeys ?? []).map((key) => ({ key })),
+    ...(input.items ?? []),
+  ];
+
   return prisma.story.create({
     data: {
       key: input.key,
@@ -62,22 +82,25 @@ export async function createStory(input: {
         create: input.missions.map((m) => ({
           key: m.key,
           name: m.name,
-          lat: 49.2,
-          lng: 16.6,
+          lat: m.lat ?? input.centerLat ?? 49.2,
+          lng: m.lng ?? input.centerLng ?? 16.6,
           content: `Content for ${m.key}`,
           puzzleNote: `Hint for ${m.key}`,
-          requiresChoice: false,
+          requiresChoice: m.requiresChoice ?? false,
+          ...(m.choices !== undefined ? { choices: m.choices as never } : {}),
           givesItem: m.givesItem ?? null,
           isFree: m.isFree,
           sortOrder: m.sortOrder,
         })),
       },
       items: {
-        create: (input.itemKeys ?? []).map((key) => ({
-          key,
-          name: key,
-          description: `The ${key}`,
-          type: 'permanent',
+        create: items.map((item) => ({
+          key: item.key,
+          name: item.name ?? item.key,
+          description: item.description ?? `The ${item.key}`,
+          type: item.type ?? 'permanent',
+          usage: item.usage ?? null,
+          usageData: (item.usageData ?? null) as never,
         })),
       },
     },

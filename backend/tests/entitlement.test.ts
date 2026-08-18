@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   isMissionUnlocked,
   serializeMission,
+  serializeItem,
   resolveCurrentMissionKey,
   type MissionRecord,
 } from '../src/lib/entitlement.js';
@@ -112,5 +113,71 @@ describe('resolveCurrentMissionKey', () => {
 
   it('returns null for an empty story', () => {
     expect(resolveCurrentMissionKey([], null, owner)).toBeNull();
+  });
+});
+
+describe('serializeItem', () => {
+  const clueItem = {
+    key: 'encrypted_note',
+    name: 'Encrypted note',
+    description: 'Covered in ciphertext.',
+    type: 'permanent',
+    usage: 'showClue',
+    usageData: { clueText: 'Plot-bearing secret.' },
+  };
+
+  function granting(missionKey: string, isFree: boolean): MissionRecord {
+    return { ...mission(missionKey, isFree, 0), givesItem: 'encrypted_note' };
+  }
+
+  it('keeps clueText when a free mission grants the item', () => {
+    const result = serializeItem(clueItem, [granting('free_one', true)], free);
+    expect(result.usageData).toEqual({ clueText: 'Plot-bearing secret.' });
+  });
+
+  it('withholds clueText when only a paid mission grants the item', () => {
+    const result = serializeItem(clueItem, [granting('paid_one', false)], free);
+    expect(result.usageData).toEqual({});
+  });
+
+  it('keeps clueText for an owner even when the grant is paid', () => {
+    const result = serializeItem(clueItem, [granting('paid_one', false)], owner);
+    expect(result.usageData).toEqual({ clueText: 'Plot-bearing secret.' });
+  });
+
+  it('keeps the rest of usageData when clueText is withheld', () => {
+    const mixed = {
+      ...clueItem,
+      usageData: { clueText: 'Secret.', searchRadiusBonus: 50 },
+    };
+    const result = serializeItem(mixed, [granting('paid_one', false)], free);
+    expect(result.usageData).toEqual({ searchRadiusBonus: 50 });
+  });
+
+  it('keeps clueText when a free mission choice grants the item', () => {
+    const viaChoice: MissionRecord = {
+      ...mission('free_one', true, 0),
+      givesItem: null,
+      choices: [{ id: 'c1', text: 'Take it', givesItem: 'encrypted_note' }],
+    };
+    const result = serializeItem(clueItem, [viaChoice], free);
+    expect(result.usageData).toEqual({ clueText: 'Plot-bearing secret.' });
+  });
+
+  it('withholds clueText when no mission grants the item at all', () => {
+    const result = serializeItem(clueItem, [mission('free_one', true, 0)], free);
+    expect(result.usageData).toEqual({});
+  });
+
+  it('leaves an item without usageData untouched', () => {
+    const plain = { ...clueItem, usage: null, usageData: null };
+    const result = serializeItem(plain, [granting('paid_one', false)], free);
+    expect(result.usageData).toBeNull();
+  });
+
+  it('never mutates the item it is given', () => {
+    const original = { ...clueItem, usageData: { clueText: 'Secret.' } };
+    serializeItem(original, [granting('paid_one', false)], free);
+    expect(original.usageData).toEqual({ clueText: 'Secret.' });
   });
 });

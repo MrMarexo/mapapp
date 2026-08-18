@@ -88,6 +88,62 @@ export function serializeMission(
   };
 }
 
+export interface ItemRecord {
+  key: string;
+  name: string;
+  description: string;
+  type: string;
+  usage: string | null;
+  usageData: unknown;
+}
+
+/** Every way a mission hands out an item: its own grant, or one of its choices. */
+function missionGrants(mission: MissionRecord, itemKey: string): boolean {
+  if (mission.givesItem === itemKey) return true;
+
+  const choices = Array.isArray(mission.choices)
+    ? (mission.choices as Array<{ givesItem?: string | null }>)
+    : [];
+  return choices.some((choice) => choice?.givesItem === itemKey);
+}
+
+/**
+ * Builds the wire representation of an item.
+ *
+ * Items themselves go to every player regardless of entitlement - a free
+ * player holding a key for a door they cannot open yet is the intended teaser.
+ * `usageData.clueText` is the exception: it is puzzle text, the same class of
+ * content `puzzleNote` is withheld for, so it travels only when some mission
+ * the player can actually reach grants the item.
+ *
+ * An item no unlocked mission grants is unobtainable for this player, so its
+ * clue is withheld too - including the authoring mistake of an item nothing
+ * grants at all.
+ */
+export function serializeItem(
+  item: ItemRecord,
+  missions: MissionRecord[],
+  ctx: EntitlementContext
+): ItemRecord {
+  const isPlainObject =
+    typeof item.usageData === 'object' &&
+    item.usageData !== null &&
+    !Array.isArray(item.usageData);
+
+  if (!isPlainObject) return item;
+
+  const usageData = item.usageData as Record<string, unknown>;
+  if (!('clueText' in usageData)) return item;
+
+  const reachable = missions.some(
+    (mission) => missionGrants(mission, item.key) && isMissionUnlocked(mission, ctx)
+  );
+  if (reachable) return item;
+
+  const { clueText: _withheld, ...rest } = usageData;
+  return { ...item, usageData: rest };
+}
+
 /**
  * Decides which mission a player is on.
  *
