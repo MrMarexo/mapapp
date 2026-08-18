@@ -33,6 +33,77 @@ export function isChoiceLocked(
 }
 
 /**
+ * What finishing the current mission means for this player.
+ *
+ * "Last unlocked" is not "last in the story": for a player without the full
+ * game it is the paywall boundary, and telling them they finished the story
+ * there would be untrue. An unknown current mission degrades to
+ * `more-to-come` - never invent a sales moment from a state we cannot place.
+ */
+export type CompletionKind =
+  | "more-to-come"
+  | "paywall-boundary"
+  | "story-complete";
+
+export function classifyCompletion(
+  missions: StoryMission[],
+  currentMissionKey: string | null
+): CompletionKind {
+  const unlocked = missions.filter((m) => !m.locked);
+  if (unlocked.length === 0) return "more-to-come";
+
+  const isLastUnlocked =
+    unlocked[unlocked.length - 1].key === currentMissionKey;
+  if (!isLastUnlocked) return "more-to-come";
+
+  return missions.some((m) => m.locked) ? "paywall-boundary" : "story-complete";
+}
+
+/** What a mission's choices mean for the player standing on it. */
+export type ChoiceStep =
+  | { kind: "choose"; choices: Choice[] }
+  | { kind: "advance" };
+
+/**
+ * Decides what happens once a mission is completed: offer the choices the
+ * player can actually take, or move on.
+ *
+ * A choice is takeable when the player holds its `requiresItem`, or holds the
+ * `enableChoice` item that unlocks it, or is gated by neither.
+ *
+ * Crucially, choices existing is not the same as choices being available. A
+ * mission whose choices are *all* gated behind items the player lacks used to
+ * leave them stuck on a completed mission with no way forward - the modal
+ * never opened and nothing advanced. Such a mission resolves to `advance`,
+ * exactly as one with no choices at all does.
+ */
+export function resolveChoiceStep(
+  choices: Choice[],
+  playerItems: string[],
+  items: Item[]
+): ChoiceStep {
+  const available = choices.filter((choice) => {
+    if (choice.requiresItem) {
+      return playerItems.includes(choice.requiresItem);
+    }
+
+    const itemThatEnables = items.find(
+      (item) =>
+        item.usage === "enableChoice" &&
+        item.usageData?.enablesChoiceId === choice.id
+    );
+    if (itemThatEnables) {
+      return playerItems.includes(itemThatEnables.key);
+    }
+
+    return true;
+  });
+
+  if (available.length === 0) return { kind: "advance" };
+  return { kind: "choose", choices: available };
+}
+
+/**
  * True when `item.usage` is `enableChoice` and the choice it enables
  * (`item.usageData.enablesChoiceId`) lives on a mission whose `locked` is
  * true. Ownership is found by checking which mission's `choices` contains

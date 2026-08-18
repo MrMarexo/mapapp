@@ -23,11 +23,17 @@ import {
   BackpackModal,
   LoadingModal,
   UpgradeModal,
+  type UpgradeReason,
 } from "@/components/Modal";
 import { useGameStore, selectCurrentMission } from "@/stores/gameStore";
 import { useStoryStore } from "@/stores/storyStore";
 import { useLocation, calculateDistance } from "@/hooks/useLocation";
-import { isChoiceLocked, isItemEffectLocked } from "@/utils/locking";
+import {
+  isChoiceLocked,
+  isItemEffectLocked,
+  resolveChoiceStep,
+  classifyCompletion,
+} from "@/utils/locking";
 import type { Choice, Item, SearchPopupState } from "@/types";
 
 /**
@@ -69,6 +75,8 @@ export default function GameScreen() {
   const [upgradeMissionName, setUpgradeMissionName] = useState<
     string | undefined
   >(undefined);
+  const [upgradeReason, setUpgradeReason] =
+    useState<UpgradeReason>("locked-door");
   // Set when the player has reached the current mission's target. Completing a
   // mission always grants its item and offers its choices, whether or not there
   // is a further unlocked mission to move on to.
@@ -191,19 +199,15 @@ export default function GameScreen() {
     setIsSearching(false);
 
     if (distance <= allowedDiff) {
-      const unlocked = story?.missions.filter((m) => !m.locked) ?? [];
-      // "Last unlocked" is not the same as "last in the story": for a player
-      // without the full game it is the paywall boundary, and saying they
-      // finished the story there would be untrue.
-      const isLastUnlocked =
-        unlocked.length > 0 &&
-        unlocked[unlocked.length - 1].key === currentMissionKey;
-      const hasLockedMissions = story?.missions.some((m) => m.locked) ?? false;
+      const completion = classifyCompletion(
+        story?.missions ?? [],
+        currentMissionKey
+      );
 
       let message: string;
-      if (!isLastUnlocked) {
+      if (completion === "more-to-come") {
         message = "SUCCESS! Mission complete. New objective received.";
-      } else if (hasLockedMissions) {
+      } else if (completion === "paywall-boundary") {
         message =
           "SUCCESS! Mission complete. That was the last of this story's free missions - the rest of it is still there whenever you want it.";
       } else {
@@ -246,6 +250,7 @@ export default function GameScreen() {
         );
         setShowChoiceModal(false);
         setUpgradeMissionName(target?.name);
+        setUpgradeReason("locked-door");
         setShowUpgradeModal(true);
         return;
       }
@@ -315,6 +320,7 @@ export default function GameScreen() {
       if (isItemEffectLocked(item, story.missions)) {
         setShowBackpackModal(false);
         setUpgradeMissionName(undefined);
+        setUpgradeReason("locked-door");
         setShowUpgradeModal(true);
         return;
       }
@@ -384,27 +390,20 @@ export default function GameScreen() {
     }
 
     if (currentMission?.choices && currentMission.choices.length > 0) {
-      const availableChoices = currentMission.choices.filter((choice) => {
-        if (choice.requiresItem) {
-          return playerItems.includes(choice.requiresItem);
-        }
-        const itemThatEnables = story?.items.find(
-          (item) =>
-            item.usage === "enableChoice" &&
-            item.usageData?.enablesChoiceId === choice.id
-        );
-        if (itemThatEnables) {
-          return playerItems.includes(itemThatEnables.key);
-        }
-        return true;
-      });
+      const step = resolveChoiceStep(
+        currentMission.choices,
+        playerItems,
+        story?.items ?? []
+      );
 
-      // handleChoiceSelect advances once a choice is made
-      setPendingChoices(availableChoices);
-      if (availableChoices.length > 0) {
+      // handleChoiceSelect advances once a choice is made. When no choice is
+      // takeable there is nothing to wait for, so fall through and advance -
+      // stopping here would strand the player on a completed mission.
+      if (step.kind === "choose") {
+        setPendingChoices(step.choices);
         setShowChoiceModal(true);
+        return;
       }
-      return;
     }
 
     // Only surface the next mission if there actually is one
@@ -412,6 +411,20 @@ export default function GameScreen() {
     advanceToNextMission();
     if (useGameStore.getState().currentMissionKey !== keyBefore) {
       setIsOpenModal(true);
+      return;
+    }
+
+    // Nowhere to advance to. When the reason is the paywall rather than the
+    // end of the story, this is the second sales moment the owner asked for:
+    // the player has just finished everything they own. The drawer's "Story
+    // details" keeps the locked mission list reachable after they dismiss it.
+    if (
+      classifyCompletion(story?.missions ?? [], keyBefore) ===
+      "paywall-boundary"
+    ) {
+      setUpgradeMissionName(undefined);
+      setUpgradeReason("run-complete");
+      setShowUpgradeModal(true);
     }
   }, [
     pendingMissionCompletion,
@@ -499,9 +512,10 @@ export default function GameScreen() {
         title="Choose Your Path"
       />
 
-      {/* Upgrade Modal - surfaced when a choice or item's effect leads into
-          a locked mission. Dismissing it reopens the choice modal when there
-          were still pending choices to pick from. */}
+      {/* Upgrade Modal - surfaced when a choice or item's effect leads into a
+          locked mission, and when the last free mission of a story is
+          finished. Dismissing it reopens the choice modal when there were
+          still pending choices to pick from. */}
       <UpgradeModal
         isOpen={showUpgradeModal}
         onClose={() => {
@@ -511,6 +525,7 @@ export default function GameScreen() {
           }
         }}
         missionName={upgradeMissionName}
+        reason={upgradeReason}
       />
 
       {/* Choice Action Modal */}

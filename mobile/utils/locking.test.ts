@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { isChoiceLocked, isItemEffectLocked } from "./locking";
+import {
+  isChoiceLocked,
+  isItemEffectLocked,
+  resolveChoiceStep,
+  classifyCompletion,
+} from "./locking";
 import type { Choice, Item, LockedMission, StoryMission } from "@/types";
 
 /**
@@ -161,5 +166,125 @@ describe("isItemEffectLocked", () => {
     };
 
     expect(isItemEffectLocked(item, noLockedMissions)).toBe(false);
+  });
+});
+
+describe("resolveChoiceStep", () => {
+  const gatedByItem: Choice = {
+    id: "c_gated",
+    text: "Unlock the case",
+    requiresItem: "brass_key",
+  };
+  const open: Choice = { id: "c_open", text: "Walk away" };
+
+  const enablerItem: Item = {
+    key: "cathedral_key",
+    name: "Cathedral key",
+    description: "Heavy.",
+    type: "permanent",
+    usage: "enableChoice",
+    usageData: { enablesChoiceId: "c_enabled" },
+  };
+  const enabled: Choice = { id: "c_enabled", text: "Open the side door" };
+
+  it("advances when the mission has no choices at all", () => {
+    expect(resolveChoiceStep([], [], [])).toEqual({ kind: "advance" });
+  });
+
+  it("offers the choices a player can actually take", () => {
+    expect(resolveChoiceStep([open], [], [])).toEqual({
+      kind: "choose",
+      choices: [open],
+    });
+  });
+
+  it("advances rather than trapping when every choice is gated behind a missing item", () => {
+    expect(resolveChoiceStep([gatedByItem], [], [])).toEqual({ kind: "advance" });
+  });
+
+  it("offers a requiresItem choice once the player holds the item", () => {
+    expect(resolveChoiceStep([gatedByItem], ["brass_key"], [])).toEqual({
+      kind: "choose",
+      choices: [gatedByItem],
+    });
+  });
+
+  it("hides only the gated choice when another is open", () => {
+    expect(resolveChoiceStep([gatedByItem, open], [], [])).toEqual({
+      kind: "choose",
+      choices: [open],
+    });
+  });
+
+  it("advances when the only choice needs an enableChoice item the player lacks", () => {
+    expect(resolveChoiceStep([enabled], [], [enablerItem])).toEqual({
+      kind: "advance",
+    });
+  });
+
+  it("offers an enableChoice choice once the player holds the enabling item", () => {
+    expect(resolveChoiceStep([enabled], ["cathedral_key"], [enablerItem])).toEqual({
+      kind: "choose",
+      choices: [enabled],
+    });
+  });
+});
+
+describe("classifyCompletion", () => {
+  const freeA: StoryMission = {
+    key: "a",
+    name: "First",
+    sortOrder: 0,
+    locked: false,
+    lat: 49.2,
+    lng: 16.6,
+    initialZoom: 17.5,
+    content: "c",
+    puzzleNote: null,
+    choices: [],
+    requiresChoice: false,
+    givesItem: null,
+  };
+  const freeB: StoryMission = { ...freeA, key: "b", name: "Second", sortOrder: 1 };
+  const paidC: LockedMission = {
+    key: "c",
+    name: "Third",
+    sortOrder: 2,
+    locked: true,
+  };
+
+  it("reports more to come when an unlocked mission follows", () => {
+    expect(classifyCompletion([freeA, freeB], "a")).toBe("more-to-come");
+  });
+
+  it("reports the paywall boundary on the last free mission of a paid story", () => {
+    expect(classifyCompletion([freeA, freeB, paidC], "b")).toBe(
+      "paywall-boundary"
+    );
+  });
+
+  it("reports story complete on the last mission when nothing is locked", () => {
+    expect(classifyCompletion([freeA, freeB], "b")).toBe("story-complete");
+  });
+
+  it("reports story complete for an owner who finished a paid story", () => {
+    const ownedC: StoryMission = { ...freeA, key: "c", name: "Third", sortOrder: 2 };
+    expect(classifyCompletion([freeA, freeB, ownedC], "c")).toBe(
+      "story-complete"
+    );
+  });
+
+  it("reports more to come from an earlier mission even when locked ones exist", () => {
+    expect(classifyCompletion([freeA, freeB, paidC], "a")).toBe("more-to-come");
+  });
+
+  it("treats an unknown current mission as more to come, never a sales prompt", () => {
+    expect(classifyCompletion([freeA, freeB, paidC], "nonexistent")).toBe(
+      "more-to-come"
+    );
+  });
+
+  it("treats an empty story as more to come", () => {
+    expect(classifyCompletion([], "a")).toBe("more-to-come");
   });
 });
