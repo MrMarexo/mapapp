@@ -6,7 +6,6 @@ import {
   FileText,
   Briefcase,
   ScanSearch,
-  MapPin,
   Radar,
   Loader,
   Menu,
@@ -58,7 +57,8 @@ export default function GameScreen() {
   } = useGameStore();
   const { selectedStoryKey } = useStoryStore();
 
-  const { currentLocation, isUpdating, updateLocation } = useLocation();
+  const { currentLocation, updateLocation, startWatching, stopWatching } =
+    useLocation();
 
   // UI state
   const [isOpenModal, setIsOpenModal] = useState(false);
@@ -122,6 +122,16 @@ export default function GameScreen() {
     }
     loadStory(selectedStoryKey);
   }, [selectedStoryKey]);
+
+  // Follow the player while this screen is in front. Scoped to focus, and
+  // torn down on blur as well as unmount - a leaked watcher keeps the GPS
+  // awake after they have navigated away.
+  useFocusEffect(
+    useCallback(() => {
+      void startWatching();
+      return () => stopWatching();
+    }, [startWatching, stopWatching])
+  );
 
   // Sync on focus: returning to the game is the most common moment a phone
   // has regained signal after a walk.
@@ -201,13 +211,12 @@ export default function GameScreen() {
    * Check position against target
    */
   const checkPosition = useCallback(async () => {
-    let loc = currentLocation;
-
-    if (!loc) {
-      setIsSearching(true);
-      loc = await updateLocation();
-      setIsSearching(false);
-    }
+    // The watch keeps currentLocation fresh, but a scan is the one moment
+    // precision matters, so take a High-accuracy fix and fall back to the
+    // watched one only if that fails.
+    setIsSearching(true);
+    let loc = (await updateLocation()) ?? currentLocation;
+    setIsSearching(false);
 
     if (!loc) {
       setSearchPopup({
@@ -570,10 +579,6 @@ export default function GameScreen() {
 
       {/* Loading Modals */}
       <LoadingModal isOpen={isSearching} message="Searching the area..." />
-      <LoadingModal
-        isOpen={isUpdating}
-        message="Updating your current location..."
-      />
 
       {/* Drawer */}
       <Drawer isOpen={showDrawer} onClose={() => setShowDrawer(false)} />
@@ -622,13 +627,6 @@ export default function GameScreen() {
               )}
             </Button>
 
-            <Button onPress={updateLocation} disabled={isUpdating}>
-              {isUpdating ? (
-                <Loader size={20} color="#f2e5d5" />
-              ) : (
-                <MapPin size={20} color="#f2e5d5" />
-              )}
-            </Button>
 
             <Button onPress={() => setShowRadiusCircle(!showRadiusCircle)}>
               <Radar
