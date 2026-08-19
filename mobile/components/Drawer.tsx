@@ -91,7 +91,12 @@ export function Drawer({ isOpen, onClose }: DrawerProps) {
   const handleStoryDetails = () => {
     if (!selectedStoryKey) return;
     onClose();
-    router.push(`/(stories)/${selectedStoryKey}`);
+    // `from` tells the detail screen there is a game screen underneath it, so
+    // Continue pops back to it rather than pushing a second one.
+    router.push({
+      pathname: "/(stories)/[key]",
+      params: { key: selectedStoryKey, from: "game" },
+    });
   };
 
   const handleChangeStory = async () => {

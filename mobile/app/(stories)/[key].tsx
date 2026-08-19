@@ -17,7 +17,7 @@ import type { StoryDetail, StoryProgress } from "@/types";
  * at the mission the server says the player is on.
  */
 export default function StoryDetailScreen() {
-  const { key } = useLocalSearchParams<{ key: string }>();
+  const { key, from } = useLocalSearchParams<{ key: string; from?: string }>();
   const selectStory = useStoryStore((state) => state.selectStory);
   const [story, setStory] = useState<StoryDetail | null>(null);
   const [progress, setProgress] = useState<StoryProgress | null>(null);
@@ -44,6 +44,19 @@ export default function StoryDetailScreen() {
    * Falls back to the story list when there is nothing to pop - a deep link
    * straight to this screen has no history behind it.
    */
+  /**
+   * Reached from the game drawer there is already a game screen underneath,
+   * so pushing another one duplicates it and grows the stack. Pop back to the
+   * one that is already running instead.
+   */
+  const handlePlay = () => {
+    if (from === "game" && router.canGoBack()) {
+      router.back();
+      return;
+    }
+    router.push("/(game)");
+  };
+
   const handleBack = () => {
     if (router.canGoBack()) {
       router.back();
@@ -164,7 +177,7 @@ export default function StoryDetailScreen() {
       <View className="px-4 pb-6 pt-4 border-t border-map-white/20">
         {canPlay ? (
           <Button
-            onPress={() => router.push("/(game)")}
+            onPress={handlePlay}
             variant="primary"
             className="w-full"
           >
